@@ -1,0 +1,4 @@
+.dev/
+.esa/
+.env*
+node_modules/

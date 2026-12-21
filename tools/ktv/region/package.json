@@ -1,0 +1,15 @@
+{
+  "name": "nye-ktv-search-node",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node region/start.mjs",
+    "check": "node region/check.mjs"
+  },
+  "dependencies": {
+    "@music163/ncm-cli": "0.1.7"
+  }
+}

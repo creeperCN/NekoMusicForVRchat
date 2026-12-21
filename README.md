@@ -58,3 +58,11 @@ Unity 2022.3.22f1 / VRChat Worlds SDK 3.10.7 / UdonSharp。首版面向 Windows�
 3. 设置独立的随机服务令牌 NCM_SEARCH_TOKEN，至少 32 字符。Windows 还需设置 NCM_CLI_JS 指向官方包的 dist/index.js。执行 node tools/ktv/netease.mjs，监听 127.0.0.1:8789。通过 HTTPS 反向代理仅转发 POST /search。单进程限制为每秒最多一次，执行期间不并发。
 4. 在 [ESA 函数变量](https://help.aliyun.com/zh/edge-security-acceleration/esa/user-guide/function-variable) 配置 NCM_SEARCH_URL 为完整 HTTPS 搜索地址，NCM_SEARCH_TOKEN 使用加密变量，与服务端一致。发布包含 /live/ktv/netease 的版本。未配置时该接口返回 503，原搜索和播放仍可用。
 5. 执行 node tools/ktv/edge.test.mjs 做离线验证。配置 CLI 后执行 node tools/ktv/netease.live.mjs 可用当前账号实测《拜新年》，程序临时启动本机搜索服务，查询两个平台并读取匹配音频的前 64 字节，不需要公网地址。上线前用真实关键词检查点播、版本错配、无结果与限流提示，再在 VRChat 验证同步。
+
+### ESA CLI 独立验证
+
+在 tools/ktv/esa 目录使用 [阿里云 ESA CLI](https://github.com/aliyun/alibabacloud-esa-cli) 1.0.14。esa.jsonc 只面向独立验证项目 nye-ktv-netease，使用其他账号时先改成自己的项目名。运行 esa-cli dev 后访问 http://localhost:18783/health。部署测试环境使用 esa-cli deploy --environment staging --no-preview，再用 esa-cli deployments list 检查版本。此入口只处理 /health 与 /live/ktv/netease，不能替换现有综合函数。configured 仅表示两个变量有值，实际可用性需以带关键词的搜索结果判断。
+
+CLI 1.0.14 的边缘打包器无法解析 node:child_process。tools/ktv/region 提供独立 Node.js 20 服务的构建和验证工具。Windows 下执行 tools/ktv/region/build.ps1 -OutputDirectory D:/VRCmap-Assets/Ktv/esa-node-test/packages，解压输出的 ZIP 后执行 npm run check 验证能否执行 CLI 子进程。此检查使用空临时目录，不需要登录。构建包不含登录数据，不要将它作为 ESA 静态资源上传。
+
+实际运行需要支持子进程的 Node.js 环境和该环境下单独完成的网易云授权。用 node node_modules/@music163/ncm-cli/dist/index.js configure 和 login 在目标运行环境执行官方授权。授权配置需在实例更替后仍可用。设置 NCM_SEARCH_TOKEN 后运行 npm start，默认监听 127.0.0.1:8789，可用 HOST、PORT 调整。仅向 ESA 提供受保护的 HTTPS 搜索接口。在未验证运行时、授权持久化与真实查询前保留预发布隔离，不绑定生产路由。

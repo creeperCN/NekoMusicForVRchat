@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { bridge, songsFromCli } from './netease.mjs';
 import { ktv } from './edge.mjs';
+import staging from './esa/index.mjs';
+
+const probe = path => staging.fetch(new Request('https://example.org/' + path));
+assert.equal((await (await probe('health')).json()).configured, false);
+assert.equal((await probe('live/ktv/netease?q=test')).status, 503);
+assert.equal((await probe('live/ktv/netease')).status, 400);
+for (const path of ['live/ktv/search?q=test','live/ktv/play/1.mp3','live/123.m3u8']) {
+  assert.equal((await probe(path)).status, 404);
+}
 const combined = new URL('../live-relay/esa/index.js', import.meta.url);
 const server = existsSync(combined) ? (await import(combined)).default.fetch : ktv;
 if (existsSync(combined)) {

@@ -1,0 +1,5 @@
+{
+  "name": "nye-ktv-netease",
+  "entry": "./index.mjs",
+  "dev": { "port": 18783 }
+}
