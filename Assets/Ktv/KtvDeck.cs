@@ -3,6 +3,9 @@ using UdonSharp;
 using UnityEngine;
 using UnityEngine.UI;
 using VRC.SDKBase;
+using VRC.SDK3.Components;
+using VRC.SDK3.Data;
+using VRC.SDK3.StringLoading;
 using VRC.SDK3.UdonNetworkCalling;
 using VRC.SDK3.Video.Components.AVPro;
 using VRC.SDK3.Components.Video;
@@ -13,13 +16,14 @@ namespace NewYearEve
     [UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
     public class KtvDeck : UdonSharpBehaviour
     {
-        public string[] titles, artists, keywords;
-        public int[] seconds;
-        public VRCUrl[] audio;
+        public string[] titles, artists;
+        public int[] seconds, songIds;
+        public VRCUrl[] playUrls;
         public VRCAVProVideoPlayer player;
         public AudioSource speaker;
         public KtvWords words;
-        public InputField query;
+        public VRCUrlInputField onlineInput;
+        public VRCUrl prefix;
         public Text title, artist, byline, clock, state, page, pauseLabel, queueLabel;
         public Text[] rows;
         public Image progress;
@@ -31,30 +35,129 @@ namespace NewYearEve
         [UdonSynced] private int count, generation, started, offset;
         [UdonSynced] private bool paused, awaitingOwner;
         private int applied = -1;
-        private int[] matches;
+        private int[] matches = new int[50], lengths = new int[50];
+        private string[] resultTitles = new string[50], resultArtists = new string[50];
+        private bool[] available = new bool[50];
         private int found, first;
-        private bool listing, ready, loading;
-        private float nextLoad, deadline, redraw, check;
-        private string message = "";
+        private bool listing, ready, loading, startedUi;
+        private float nextLoad, deadline, redraw, check, nextSearch, searchTimeout;
+        private string message = "", awaiting = "", status = "";
+        [UdonSynced] private string[] queuedTitles = new string[16], queuedArtists = new string[16];
+        [UdonSynced] private int[] durations = new int[16];
 
         private void Start()
         {
-            for (int i = 0; i < names.Length; i++) if (names[i] == null) names[i] = "";
-            Search();
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (names[i] == null) names[i] = "";
+                if (queuedTitles[i] == null) queuedTitles[i] = "";
+                if (queuedArtists[i] == null) queuedArtists[i] = "";
+            }
+            if (playUrls == null || playUrls.Length == 0)
+            {
+                state.text = "请使用 KTV 构建工具生成播放地址";
+                return;
+            }
+            startedUi = true;
+            Picks();
             if (count > 0) ShowNow();
             Apply();
         }
 
+        public void Picks()
+        {
+            awaiting = "";
+            status = "";
+            first = 0;
+            found = Mathf.Min(titles.Length, matches.Length);
+            for (int i=0; i<found; i++)
+            {
+                matches[i] = songIds[i];
+                resultTitles[i] = titles[i];
+                resultArtists[i] = artists[i];
+                lengths[i] = seconds[i];
+                available[i] = true;
+            }
+            OpenLibrary();
+            onlineInput.SetUrl(prefix);
+        }
+
+        public void OpenLibrary()
+        {
+            listing = false;
+            Browse();
+            if (VRCUrl.IsNullOrEmpty(onlineInput.GetUrl())) onlineInput.SetUrl(prefix);
+        }
+
         public void Search()
         {
-            if (matches == null) matches = new int[titles.Length];
-            listing = false;
-            first = 0;
+            if (!startedUi || listing || !browse.activeSelf) return;
+            VRCUrl url = onlineInput.GetUrl();
+            string input = VRCUrl.IsNullOrEmpty(url) ? "" : url.Get();
+            if (!input.StartsWith(prefix.Get()) || input.Length <= prefix.Get().Length)
+            {
+                onlineInput.SetUrl(prefix);
+                page.text = "请在网址末尾输入关键词";
+                return;
+            }
+            if (awaiting == input) return;
+            if (Time.time < nextSearch) { page.text = "请稍后再搜"; return; }
+            nextSearch = Time.time + 5.1f;
+            searchTimeout = Time.time + 25;
+            awaiting = input;
+            status = "正在搜索全库…";
+            first = found = 0;
+            Refresh();
+            VRCStringDownloader.LoadUrl(url, (IUdonEventReceiver)this);
+        }
+
+        public override void OnStringLoadSuccess(IVRCStringDownload result)
+        {
+            if (result.Url.Get() != awaiting) return;
+            awaiting = "";
+            ParseResults(result.Result);
+        }
+
+        public override void OnStringLoadError(IVRCStringDownload result)
+        {
+            if (result.Url.Get() != awaiting) return;
+            awaiting = "";
+            status = result.ErrorCode == 429 ? "请求频繁，请稍后再搜" : "搜索失败，请检查网址权限";
+            Refresh();
+        }
+
+        public void ParseResults(string json)
+        {
             found = 0;
-            string key = query.text.Trim().ToLower();
-            for (int i = 0; i < titles.Length; i++)
-                if (key == "" || keywords[i].Contains(key)) matches[found++] = i;
-            Browse();
+            if (!listing) first = 0;
+            status = "搜索响应异常";
+            DataToken data, list;
+            if (VRCJson.TryDeserializeFromJson(json, out data) && data.TokenType == TokenType.DataDictionary &&
+                data.DataDictionary.TryGetValue("results", TokenType.DataList, out list))
+            {
+                status = "没有匹配的歌曲";
+                DataList songs = list.DataList;
+                for (int i = 0; i < songs.Count && i < 50; i++)
+                {
+                    DataToken entry, id, name, singer, length, allowed;
+                    if (!songs.TryGetValue(i, TokenType.DataDictionary, out entry)) continue;
+                    DataDictionary row = entry.DataDictionary;
+                    if (!row.TryGetValue("id", TokenType.Double, out id) ||
+                        !row.TryGetValue("title", TokenType.String, out name) ||
+                        !row.TryGetValue("artist", TokenType.String, out singer) ||
+                        !row.TryGetValue("seconds", TokenType.Double, out length) ||
+                        !row.TryGetValue("playable", TokenType.Boolean, out allowed)) continue;
+                    int number = (int)id.Double;
+                    if (number <= 0) continue;
+                    matches[found] = number;
+                    resultTitles[found] = name.String;
+                    resultArtists[found] = singer.String;
+                    lengths[found] = (int)length.Double;
+                    available[found] = allowed.Boolean && number < playUrls.Length && lengths[found] > 0;
+                    found++;
+                }
+            }
+            Refresh();
         }
 
         public void ListQueue() { listing = true; first = 0; Browse(); }
@@ -68,7 +171,7 @@ namespace NewYearEve
             int n = listing ? count : found;
             if (first >= n) first = 0;
             queueLabel.text = "已点  " + count;
-            page.text = n == 0 ? (listing ? "队列为空" : "本期曲库未找到歌曲") :
+            page.text = n == 0 ? (listing ? "队列为空" : status) :
                 (first / rows.Length + 1) + " / " + ((n + rows.Length - 1) / rows.Length);
             for (int i = 0; i < rows.Length; i++)
             {
@@ -76,9 +179,11 @@ namespace NewYearEve
                 rows[i].transform.parent.gameObject.SetActive(k < n);
                 if (k >= n) continue;
                 int id = listing ? tracks[k] : matches[k];
-                string label = listing ? (k == 0 ? "播放中" : "" + k) : (Queued(id) ? "已点" : "＋ 点歌");
-                rows[i].text = label + "     " + titles[id] + "  /  " + artists[id] + "     " +
-                    Stamp(seconds[id]) + (listing ? "     " + names[k] + " 点播" : "");
+                bool enabledRow = listing || available[k];
+                rows[i].color = enabledRow ? Color.white : Color.gray;
+                string label = !enabledRow ? (id >= playUrls.Length ? "需更新" : "不可播") : listing ? (k == 0 ? "播放中" : "" + k) : (Queued(id) ? "已点" : "＋ 点歌");
+                rows[i].text = label + "     " + (listing ? queuedTitles[k] : resultTitles[k]) + "  /  " + (listing ? queuedArtists[k] : resultArtists[k]) + "     " +
+                    Stamp(listing ? durations[k] : lengths[k]) + (listing ? "     " + names[k] + " 点播" : "");
             }
         }
 
@@ -96,21 +201,28 @@ namespace NewYearEve
         private void Pick(int i)
         {
             if (listing || first + i >= found) return;
-            int id = matches[first + i];
+            int k = first + i;
+            if (!available[k]) return;
+            int id = matches[k];
             if (Queued(id)) { state.text = "这首歌已经在队列中"; return; }
             if (count >= tracks.Length) { state.text = "队列已满"; return; }
-            SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(Enqueue), id);
+            SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(Enqueue), id, resultTitles[k], resultArtists[k], lengths[k]);
             ShowNow();
         }
 
         [NetworkCallable(maxEventsPerSecond: 2)]
-        public void Enqueue(int id)
+        public void Enqueue(int id, string trackName, string singer, int duration)
         {
-            if (!Networking.IsOwner(gameObject) || id < 0 || id >= titles.Length ||
+            if (!Networking.IsOwner(gameObject) || id <= 0 || id >= playUrls.Length ||
+                string.IsNullOrEmpty(trackName) || trackName.Length > 64 || singer == null || singer.Length > 48 ||
+                duration <= 0 || duration > 86400 ||
                 count >= tracks.Length || Queued(id)) return;
             VRCPlayerApi caller = NetworkCalling.CallingPlayer;
             if (!Utilities.IsValid(caller)) return;
             tracks[count] = id;
+            queuedTitles[count] = trackName;
+            queuedArtists[count] = singer;
+            durations[count] = duration;
             names[count] = caller.displayName;
             count++;
             if (count == 1) Begin();
@@ -151,13 +263,21 @@ namespace NewYearEve
         private void Advance()
         {
             count--;
-            for (int i = 0; i < count; i++) { tracks[i] = tracks[i+1]; names[i] = names[i+1]; }
+            for (int i = 0; i < count; i++)
+            {
+                tracks[i] = tracks[i+1];
+                names[i] = names[i+1];
+                queuedTitles[i] = queuedTitles[i+1];
+                queuedArtists[i] = queuedArtists[i+1];
+                durations[i] = durations[i+1];
+            }
+            queuedTitles[count] = queuedArtists[count] = "";
             names[count] = "";
             Begin();
         }
 
         private void Publish() { RequestSerialization(); Apply(); }
-        public override void OnDeserialization() { if (matches != null) Apply(); }
+        public override void OnDeserialization() { if (startedUi) Apply(); }
 
         private void Apply()
         {
@@ -182,11 +302,10 @@ namespace NewYearEve
                 clock.text = "";
                 return;
             }
-            int id = tracks[0];
-            title.text = titles[id];
-            artist.text = artists[id];
+            title.text = queuedTitles[0];
+            artist.text = queuedArtists[0];
             byline.text = names[0] + "  点播";
-            state.text = count > 1 ? "下一首    " + titles[tracks[1]] + "  ·  " + names[1] : "队列中暂无下一首";
+            state.text = count > 1 ? "下一首    " + queuedTitles[1] + "  ·  " + names[1] : "队列中暂无下一首";
             if (ready)
             {
                 if (paused || awaitingOwner) player.Pause();
@@ -242,10 +361,16 @@ namespace NewYearEve
 
         private void Update()
         {
-            if (count == 0 || matches == null) return;
+            if (awaiting != "" && Time.time >= searchTimeout)
+            {
+                awaiting = "";
+                status = "搜索超时，请重试";
+                Refresh();
+            }
+            if (count == 0 || !startedUi) return;
             int id = tracks[0];
             float target = Position() * .001f;
-            if (Networking.IsOwner(gameObject) && !paused && target >= seconds[id]) { Advance(); return; }
+            if (Networking.IsOwner(gameObject) && !paused && target >= durations[0]) { Advance(); return; }
             if (message != "")
             {
                 state.text = message + "  ·  检查网址权限或重试";
@@ -260,7 +385,7 @@ namespace NewYearEve
                 loading = true;
                 nextLoad = Time.time + 5.2f;
                 deadline = Time.time + 25;
-                player.LoadURL(audio[id]);
+                player.LoadURL(playUrls[id]);
                 return;
             }
             float t = player.GetTime();
@@ -271,8 +396,8 @@ namespace NewYearEve
             }
             if (Time.time < redraw) return;
             redraw = Time.time + .033f;
-            progress.fillAmount = t / seconds[id];
-            string time = Stamp((int)t) + "  /  " + Stamp(seconds[id]);
+            progress.fillAmount = t / durations[0];
+            string time = Stamp((int)t) + "  /  " + Stamp(durations[0]);
             if (clock.text != time) clock.text = time;
             if (now.activeSelf) words.Tick((int)(t * 1000));
         }

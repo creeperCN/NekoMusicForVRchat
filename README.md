@@ -8,11 +8,17 @@ Unity 2022.3.22f1 / VRChat Worlds SDK 3.10.7 / UdonSharp。首版面向 Windows�
 
 ## 使用范围
 
-- 在本期 18 首曲目中按歌名、歌手或编号搜索。每页 5 首，每个玩家单独浏览。世界运行时不支持在线搜索全库。
+- 在「全库搜索」保留网址前缀，在末尾输入歌名、歌手、拼音、歌词或编号，回车或点「搜索」。每次提交实时请求 NekoMusic，最多返回 50 条，每页 5 首。每人单独浏览，禁播结果置灰。两次请求需间隔约 5 秒，歌词下载也可能延迟搜索。点击「精选」可重置输入、查看预置的 18 首。
 - 全房共享最多 16 首（含当前歌曲），同曲去重。点歌人来自请求发起者的 VRChat 昵称。队列所有者处理请求、切歌、暂停和时间同步。音量与重试只影响本机。
 - 按本地播放时间显示歌词。支持 Neko 逐字或逐词时间戳、单时间标签 LRC、纯音乐提示。若缺少可靠的逐词宽度或时间数据则按行显示。五行滚动，显示封面与下一首。
-- 构建时使用平台返回的同源 MP3 路径，播放时由用户直接访问 music.nekocore.cn。未设置 ESA、账号或常驻外部服务器。播放器依赖平台地址与曲目授权有效，失效时需刷新目录。公开实例上线前确认域名配置、音乐及歌词使用权。
+- 搜索关键词通过 GET 网址发送到 ESA，可能出现在访问日志中。不要输入隐私信息。点歌人昵称只在实例内同步。ESA 在播放时获取平台返回的同源 MP3 路径，经 302 由用户直接访问 music.nekocore.cn。公开实例上线前确认域名配置、音乐及歌词使用权。
 - 验证范围为 Unity Windows 目标编译、预制件绑定、编辑器搜索和模拟歌词渲染。仍需在 VRChat 双客户端验证 AVPro MP3 音频、加入同步、移交所有权、切歌和域名权限。Unity 编辑器无法代替 AVPro 实机验证。
+
+## 实时搜索服务
+
+- 将 tools/ktv/edge.mjs 作为独立 ES Module 边缘函数部署，绑定 HTTPS 路由 /live/ktv/*。原地图共用现有 ESA 函数，仅将该模块的 ktv 函数接入此子路径。请在 KtvBuilder.cs 修改 Gateway 为自己的路由并重新生成预制件。执行 node tools/ktv/edge.test.mjs 可离线验证接口。
+- GET /live/ktv/search?q=关键词 会转为匿名 POST /api/music/search。GET /live/ktv/play/59637.mp3 只请求对应 ID 的文件接口并重定向到已核对的 MP3。没有跨房间的可变播放槽位。
+- VRChat 无法在运行时由字符串创建 VRCUrl。KtvSceneProcessor 在打包场景副本中展开 1 至 80000 的播放、详情和封面地址。搜索本身不按此范围筛选。超出范围的结果显示「需更新」，届时提高 MaxId 并重新构建。保留 Assets/Editor 下的构建脚本。运行时内存开销需实机评估。
 
 ## 安装
 
@@ -24,9 +30,9 @@ Unity 2022.3.22f1 / VRChat Worlds SDK 3.10.7 / UdonSharp。首版面向 Windows�
    ~~~
 
 3. 打开 Unity，将 Assets/Ktv/Suimu.prefab 拖入有 VRC Scene Descriptor 的场景。屏幕宽约 2.04 米，朝向本地负 Z。也可执行 New Year Eve → KTV → Rebuild music screen 自动安装或重建。若场景含 KTV screen 锚点，将按原地图的墙面方向定位。保存场景。
-4. 允许外部网址访问，按需在世界设置中添加 music.nekocore.cn。先在私有房间验证。编辑器测试入口为 KtvCheck.Preview，需已有预制件。KtvCheck.Run 与 KtvBuilder.Batch 专用于原地图的批量场景集成，会保存主场景。
+4. 允许外部网址访问，按需在世界设置中添加 ESA 主机和 music.nekocore.cn。先在私有房间验证。编辑器测试入口为 KtvCheck.Preview，需已有预制件。KtvCheck.Run 与 KtvBuilder.Batch 专用于原地图的批量场景集成，会保存主场景。
 
-## 更新曲目
+## 更新精选曲目（不影响全库搜索）
 
 在同意 Neko歌姬计划 API 协议并确认有权使用曲目的前提下，以 PowerShell 7 运行下列命令。独立仓库按仓库内 Assets 更新，地图仓库按 NewYearEve/Assets 更新。将更新后的 catalog.json 同步到 Unity 项目后执行重建菜单。脚本用匿名搜索及文件解析接口，筛选允许播放且平台返回标准同源 MP3 路径的结果，不保存音频或平台歌词。整表替换前请核对搜索结果，保留原版本以便回退。
 

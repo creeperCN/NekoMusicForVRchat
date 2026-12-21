@@ -16,6 +16,8 @@ public static class KtvBuilder
 {
     const string Main = "Assets/Scenes/NewYearEve_Main.unity";
     const string Prefab = "Assets/Ktv/Suimu.prefab";
+    const string Gateway = "https://vrc.mxzysoa.com/live/ktv/";
+    const int MaxId = 80000;
     const string Origin = "https://music.nekocore.cn";
     const string Root = "岁暮音乐 · KTV";
     [Serializable] class Catalog { public Song[] songs; }
@@ -35,13 +37,30 @@ public static class KtvBuilder
         Debug.Log("KTV installation saved");
     }
 
+    // Expand the table only in the scene copy, ahead of the UdonSharp build step.
+    public static void PrepareUrls(KtvDeck deck)
+    {
+        var words = deck.words;
+        deck.playUrls = new VRCUrl[MaxId+1];
+        words.details = new VRCUrl[MaxId+1];
+        words.covers = new VRCUrl[MaxId+1];
+        for (int id = 0; id <= MaxId; id++)
+        {
+            deck.playUrls[id] = new VRCUrl(Gateway + "play/" + id + ".mp3");
+            words.details[id] = new VRCUrl(Origin + "/api/music/info/" + id);
+            words.covers[id] = new VRCUrl(Origin + "/api/music/cover/" + id);
+        }
+        UdonSharpEditorUtility.CopyProxyToUdon(words);
+        UdonSharpEditorUtility.CopyProxyToUdon(deck);
+    }
+
     [MenuItem("New Year Eve/KTV/Rebuild music screen")]
     public static void Build()
     {
         var screen = GameObject.Find("KTV screen");
 
         var songs = JsonUtility.FromJson<Catalog>(System.IO.File.ReadAllText("Assets/Ktv/catalog.json")).songs;
-        if (songs.Length == 0 || songs.Any(s => s.id < 1 || s.seconds <= 0 ||
+        if (songs.Length == 0 || songs.Any(s => s.id < 1 || s.id > MaxId || s.seconds <= 0 ||
             !System.Text.RegularExpressions.Regex.IsMatch(s.media, "^/media/music/" + s.id + "/[a-zA-Z0-9_-]+[.]mp3$")))
             throw new Exception("Invalid KTV catalog");
         font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Ktv/MiSans-Medium.ttf");
@@ -67,12 +86,12 @@ public static class KtvBuilder
         deck.player = player;
         deck.titles = songs.Select(s => s.title).ToArray();
         deck.artists = songs.Select(s => s.artist).ToArray();
-        deck.keywords = songs.Select(s => (s.title + " " + s.artist + " " + s.id).ToLower()).ToArray();
+        deck.songIds = songs.Select(s => s.id).ToArray();
         deck.seconds = songs.Select(s => s.seconds).ToArray();
-        deck.audio = songs.Select(s => new VRCUrl(Origin + s.media)).ToArray();
-        words.details = songs.Select(s => new VRCUrl(Origin + "/api/music/info/" + s.id)).ToArray();
-        words.covers = songs.Select(s => new VRCUrl(Origin + "/api/music/cover/" + s.id)).ToArray();
-
+        // Udon cannot construct VRCUrls dynamically. All rooms share immutable
+        // ID-based addresses, without storing track metadata or search results here.
+        deck.prefix = new VRCUrl(Gateway + "search?q=");
+        deck.playUrls = words.details = words.covers = new VRCUrl[0];
         var sound = new GameObject("Room speaker");
         sound.transform.SetParent(root.transform, false);
         deck.speaker = sound.AddComponent<AudioSource>();
@@ -108,7 +127,7 @@ public static class KtvBuilder
         words.ambient.material = material;
         Label(ui,"岁暮音乐   /   KTV",-448,451,430,58,39,Gold,TextAnchor.MiddleLeft);
         Button(ui,"正在播放","ShowNow",162,449,192);
-        Button(ui,"曲库搜索","Search",372,449,192,true);
+        Button(ui,"全库搜索","OpenLibrary",372,449,192,true);
         deck.queueLabel = Button(ui,"已点  0","ListQueue",582,449,192);
         var now = Rect(ui,"Now",0,48,1360,630);
         deck.now = now.gameObject;
@@ -144,13 +163,17 @@ public static class KtvBuilder
         deck.browse = browser.gameObject;
         var input = Panel(browser,"Search",-113,286,1080,80,Tile);
         input.raycastTarget = true;
-        deck.query = input.gameObject.AddComponent<InputField>();
-        deck.query.targetGraphic = input;
-        deck.query.characterLimit = 50;
-        deck.query.textComponent = Label(input.transform,"",0,0,1010,68,32,White,TextAnchor.MiddleLeft);
-        deck.query.placeholder = Label(input.transform,"搜索本期曲库   /   歌名、歌手或编号",0,0,1010,68,31,Muted,TextAnchor.MiddleLeft);
-        UnityEventTools.AddStringPersistentListener(deck.query.onEndEdit,target.SendCustomEvent,"Search");
+        deck.onlineInput = input.gameObject.AddComponent<VRC.SDK3.Components.VRCUrlInputField>();
+        deck.onlineInput.targetGraphic = input;
+        deck.onlineInput.characterLimit = 140;
+        deck.onlineInput.lineType = VRC.SDK3.Components.VRCUrlInputField.LineType.SingleLine;
+        deck.onlineInput.contentType = VRC.SDK3.Components.VRCUrlInputField.ContentType.Standard;
+        deck.onlineInput.textComponent = Label(input.transform,"",0,0,1010,68,25,White,TextAnchor.MiddleLeft);
+        deck.onlineInput.placeholder = Label(input.transform,"保留前缀，在末尾输入歌名、歌手或拼音",0,0,1010,68,31,Muted,TextAnchor.MiddleLeft);
+        UnityEventTools.AddStringPersistentListener(deck.onlineInput.onEndEdit,target.SendCustomEvent,"Search");
         Button(browser,"搜索","Search",551,286,201,true);
+        Button(browser,"精选","Picks",-576,-302,146);
+        Label(browser,"保留前缀，在末尾输入歌名、歌手、拼音或编号",548,-302,200,72,19,Muted);
         deck.rows = new Text[5];
         for (int i=0;i<5;i++)
         {
@@ -272,5 +295,16 @@ public static class KtvBuilder
         btn.targetGraphic = bg;
         UnityEventTools.AddStringPersistentListener(btn.onClick,target.SendCustomEvent,action);
         return Label(bg.transform,text,0,0,width-44,60,31,accent ? Dark : White);
+    }
+}
+
+public sealed class KtvSceneProcessor : UnityEditor.Build.IProcessSceneWithReport
+{
+    public int callbackOrder => -100;
+    public void OnProcessScene(UnityEngine.SceneManagement.Scene scene, UnityEditor.Build.Reporting.BuildReport report)
+    {
+        foreach (var root in scene.GetRootGameObjects())
+            foreach (var deck in root.GetComponentsInChildren<KtvDeck>(true))
+                KtvBuilder.PrepareUrls(deck);
     }
 }

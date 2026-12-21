@@ -23,11 +23,17 @@ public static class KtvCheck
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Ktv/Suimu.prefab"));
         var deck = go.GetComponent<KtvDeck>();
+        new KtvSceneProcessor().OnProcessScene(go.scene, null);
         var words = deck.words;
+        var backing = UdonSharpEditorUtility.GetBackingUdonBehaviour(deck);
+        if (!backing.publicVariables.TryGetVariableValue("onlineInput", out VRC.SDK3.Components.VRCUrlInputField input)
+            || input != deck.onlineInput || !input ||
+            !backing.publicVariables.TryGetVariableValue("playUrls", out VRCUrl[] pool) || pool.Length != 80001)
+            throw new Exception("Missing Udon search bindings");
         foreach (var text in go.GetComponentsInChildren<UnityEngine.UI.Text>(true))
             if (!text.font || text.font.name != "MiSans-Medium") throw new Exception("Missing MiSans on " + text.name);
-        if (deck.audio.Length == 0 || words.covers.Length != deck.audio.Length ||
-            deck.audio.Length != words.details.Length || deck.rows.Length != 5 ||
+        if (deck.playUrls.Length == 0 || words.covers.Length != deck.playUrls.Length ||
+            deck.playUrls.Length != words.details.Length || deck.rows.Length != 5 ||
             UdonSharpEditorUtility.GetBackingUdonBehaviour(deck).SyncMethod != Networking.SyncType.Manual)
             throw new Exception("Invalid KTV wiring");
         var cam = new GameObject("Preview").AddComponent<Camera>();
@@ -38,9 +44,11 @@ public static class KtvCheck
         cam.backgroundColor = Color.black;
         cam.targetTexture = new RenderTexture(1440,1050,24);
 
-        deck.query.text = "周杰伦";
-        deck.Search();
-        if (!deck.rows[0].text.Contains("周杰伦")) throw new Exception("Artist filter failed");
+        deck.OpenLibrary();
+        deck.ParseResults("{\"results\":[{\"id\":59637,\"title\":\"淋一场雨\",\"artist\":\"LBI利比（时柏尘）\",\"seconds\":201,\"playable\":true},{\"id\":12,\"title\":\"不可播放测试\",\"artist\":\"测试\",\"seconds\":135,\"playable\":false}]}");
+        if (!deck.rows[0].text.Contains("淋一场雨") || !deck.rows[1].text.Contains("不可播") ||
+            !deck.playUrls[59637].Get().EndsWith("/play/59637.mp3") || !words.details[59637].Get().EndsWith("/info/59637"))
+            throw new Exception("Online search mapping failed");
         Capture(cam,"library");
         deck.ShowNow();
         words.Parse("{\"data\":{\"lyrics\":\"[00:01.50]甲\\n[00:03.00]乙\"}}");
