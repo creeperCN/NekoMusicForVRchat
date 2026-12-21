@@ -72,6 +72,27 @@ public static class KtvCheck
         cam.targetTexture = new RenderTexture(1600,900,24);
 
         deck.OpenLibrary();
+        var trigger = input.GetComponent<UnityEngine.EventSystems.EventTrigger>();
+        if (!trigger || trigger.triggers.Count != 1 ||
+            trigger.triggers[0].eventID != UnityEngine.EventSystems.EventTriggerType.PointerDown ||
+            trigger.triggers[0].callback.GetPersistentTarget(0) != backing ||
+            input.onEndEdit.GetPersistentTarget(0) != backing)
+            throw new Exception("Search focus events missing");
+        var movement = typeof(KtvDeck).GetMethod("HasMoved",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        bool Moved(Vector3 delta, Vector3 speed) => (bool)movement.Invoke(deck,new object[] { delta, speed });
+        if (!Moved(Vector3.zero, Vector3.forward) || !Moved(Vector3.left * .2f, Vector3.zero) ||
+            Moved(Vector3.right * .01f, Vector3.up)) throw new Exception("Search movement guard failed");
+        foreach (var damaged in new[] { "https://vrc.mx", deck.prefix.Get() + "wasd", "" })
+        {
+            input.SetUrl(new VRCUrl(damaged));
+            deck.BeginSearchEdit();
+            if (input.GetUrl().Get() != deck.prefix.Get()) throw new Exception("Search reset failed");
+        }
+        input.SetUrl(new VRCUrl(deck.prefix.Get() + "wasd"));
+        deck.ShowNow();
+        if (input.GetUrl().Get() != deck.prefix.Get()) throw new Exception("Search cancellation failed");
+        deck.OpenLibrary();
         deck.ParseResults("{\"results\":[{\"id\":59637,\"title\":\"淋一场雨\",\"artist\":\"LBI利比（时柏尘）\",\"seconds\":201,\"playable\":true},{\"id\":12,\"title\":\"不可播放测试\",\"artist\":\"测试\",\"seconds\":135,\"playable\":false}]}");
         if (!deck.rows[0].text.Contains("淋一场雨") || !deck.rows[1].text.Contains("不可播") ||
             !deck.playUrls[59637].Get().EndsWith("/play/59637.mp3") || !words.details[59637].Get().EndsWith("/info/59637"))

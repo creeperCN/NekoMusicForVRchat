@@ -31,6 +31,8 @@ namespace NewYearEve
         [UdonSynced] private int seekVersion;
         private int appliedSeek;
         private bool updatingSlider, immersive;
+        private bool editingSearch, cancelingSearch;
+        private Vector3 searchOrigin;
         private float commitAt, skipUntil, announceUntil, nextMix;
         public GameObject browse, now;
 
@@ -84,14 +86,61 @@ namespace NewYearEve
                 available[i] = true;
             }
             OpenLibrary();
-            onlineInput.SetUrl(prefix);
         }
 
         public void OpenLibrary()
         {
+            CancelSearchEdit();
             listing = false;
             Browse();
-            if (VRCUrl.IsNullOrEmpty(onlineInput.GetUrl())) onlineInput.SetUrl(prefix);
+        }
+
+        public void BeginSearchEdit()
+        {
+            if (listing || !browse.activeSelf) return;
+            onlineInput.SetUrl(prefix);
+            editingSearch = true;
+            if (Utilities.IsValid(Networking.LocalPlayer))
+                searchOrigin = Networking.LocalPlayer.GetPosition();
+        }
+
+        private bool Walking()
+        {
+            if (!Utilities.IsValid(Networking.LocalPlayer)) return false;
+            return HasMoved(Networking.LocalPlayer.GetPosition() - searchOrigin, Networking.LocalPlayer.GetVelocity());
+        }
+
+        private bool HasMoved(Vector3 delta, Vector3 velocity)
+        {
+            // Ignore vertical motion and small tracking jitter. Do not filter letters in pinyin.
+            delta.y = 0;
+            velocity.y = 0;
+            return delta.sqrMagnitude > .01f || velocity.sqrMagnitude > .09f;
+        }
+
+        private void CancelSearchEdit()
+        {
+            // Deactivation also invokes onEndEdit. Never submit a canceled query.
+            cancelingSearch = true;
+            editingSearch = false;
+            if (onlineInput.isFocused) onlineInput.DeactivateInputField();
+            onlineInput.SetUrl(prefix);
+            cancelingSearch = false;
+        }
+
+        public void EndSearchEdit()
+        {
+            if (cancelingSearch || !editingSearch) return;
+            bool moved = Walking();
+            editingSearch = false;
+            if (moved) { onlineInput.SetUrl(prefix); return; }
+            VRCUrl url = onlineInput.GetUrl();
+            if (VRCUrl.IsNullOrEmpty(url) || !url.Get().StartsWith(prefix.Get()))
+            {
+                onlineInput.SetUrl(prefix);
+                return;
+            }
+            if (url.Get() != prefix.Get()) Search();
         }
 
         public void Search()
@@ -165,8 +214,8 @@ namespace NewYearEve
             Refresh();
         }
 
-        public void ListQueue() { listing = true; first = 0; Browse(); }
-        public void ShowNow() { browse.SetActive(false); now.SetActive(true); }
+        public void ListQueue() { CancelSearchEdit(); listing = true; first = 0; Browse(); }
+        public void ShowNow() { CancelSearchEdit(); browse.SetActive(false); now.SetActive(true); }
         public void Previous() { first = Mathf.Max(0, first - rows.Length); Refresh(); }
         public void More() { if (first + rows.Length < (listing ? count : found)) first += rows.Length; Refresh(); }
         private void Browse() { now.SetActive(false); browse.SetActive(true); Refresh(); }
@@ -457,6 +506,11 @@ namespace NewYearEve
 
         private void Update()
         {
+            if (startedUi && browse.activeSelf && !listing)
+            {
+                if (editingSearch && Walking()) CancelSearchEdit();
+                else if (!editingSearch && onlineInput.isFocused) BeginSearchEdit();
+            }
             if (awaiting != "" && Time.time >= searchTimeout)
             {
                 awaiting = "";

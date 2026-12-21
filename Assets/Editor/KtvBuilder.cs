@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using UnityEditor;
 using UnityEditor.Events;
 using UnityEditor.SceneManagement;
@@ -173,10 +174,15 @@ public static class KtvBuilder
         deck.onlineInput.contentType = VRC.SDK3.Components.VRCUrlInputField.ContentType.Standard;
         deck.onlineInput.textComponent = Label(input.transform,"",0,0,1010,68,25,White,TextAnchor.MiddleLeft);
         deck.onlineInput.placeholder = Label(input.transform,"保留前缀，在末尾输入歌名、歌手或拼音",0,0,1010,68,31,Muted,TextAnchor.MiddleLeft);
-        UnityEventTools.AddStringPersistentListener(deck.onlineInput.onEndEdit,target.SendCustomEvent,"Search");
+        deck.onlineInput.navigation = new Navigation { mode = Navigation.Mode.None };
+        var trigger = input.gameObject.AddComponent<EventTrigger>();
+        var click = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
+        UnityEventTools.AddStringPersistentListener(click.callback,target.SendCustomEvent,"BeginSearchEdit");
+        trigger.triggers.Add(click);
+        UnityEventTools.AddStringPersistentListener(deck.onlineInput.onEndEdit,target.SendCustomEvent,"EndSearchEdit");
         Button(browser,"搜索","Search",551,286,201,true);
         Button(browser,"精选","Picks",-576,-302,146);
-        Label(browser,"保留前缀，在末尾输入歌名、歌手、拼音或编号",-113,224,1050,38,23,Muted,TextAnchor.MiddleLeft);
+        Label(browser,"点击重置前缀，在末尾输入歌名、歌手、拼音或编号",-113,224,1050,38,23,Muted,TextAnchor.MiddleLeft);
         deck.rows = new Text[5];
         for (int i=0;i<5;i++)
         {
