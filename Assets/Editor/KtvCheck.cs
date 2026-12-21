@@ -98,6 +98,15 @@ public static class KtvCheck
             !deck.playUrls[59637].Get().EndsWith("/play/59637.mp3") || !words.details[59637].Get().EndsWith("/info/59637"))
             throw new Exception("Online search mapping failed");
         Capture(cam,"library");
+        deck.SwitchSearch();
+        if (!input.GetUrl().Get().EndsWith("/netease?q=") || deck.rows[0].transform.parent.gameObject.activeSelf)
+            throw new Exception("Cloud source reset failed");
+        deck.ParseResults(@"{""results"":[{""id"":59637,""title"":""淋一场雨"",""artist"":""LBI利比"",""seconds"":201,""playable"":true},{""id"":0,""title"":""未收录测试"",""artist"":""测试"",""seconds"":190,""playable"":true}]}");
+        if (!deck.rows[0].text.Contains("点歌") || !deck.rows[1].text.Contains("未匹配"))
+            throw new Exception("Cloud playback guard failed");
+        Capture(cam,"netease");
+        deck.SwitchSearch();
+        if (input.GetUrl().Get() != deck.prefix.Get()) throw new Exception("Neko prefix reset failed");
         deck.ShowNow();
         words.Parse("{\"data\":{\"lyrics\":\"[00:01.50]甲\\n[00:03.00]乙\"}}");
         words.Tick(3200);

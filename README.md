@@ -46,3 +46,15 @@ Unity 2022.3.22f1 / VRChat Worlds SDK 3.10.7 / UdonSharp。首版面向 Windows�
 - 本仓库自主编写的 KTV 源码采用 GNU AGPL-3.0-only，见公开仓库 LICENSE。采用独立实现，交互参考 [NekoMusicForPc](https://github.com/FantasyNetworkCN/NekoMusicForPc)。平台 API 另有强制开源、署名及非商业使用条件，商业接入需事先取得书面许可。
 - [MiSans Medium](https://hyperos.mi.com/font/zh/download/) 来自小米，按原许可嵌入，未改编，不得单独再分发。tools/ktv/MiSans.import 仅含 Unity 导入参数和引用 GUID。圆角贴图由 KtvBuilder 生成，背景为自编 Shader。
 - VRChat SDK 和 Unity 需另行安装。平台曲目元数据、音乐、封面、歌词及第三方软件仍归各自权利人所有。仓库不包含原地图、音乐文件、平台歌词、用户身份凭证或第三方素材包。
+
+## 网易云搜索（实验功能）
+
+在全库搜索页点击右下角的 Neko 按钮切换至网易云，再点一次回到 Neko 精选。切换只影响自己。输入关键词后，服务用同一个关键词分别查询两个平台。只有 NekoMusic 前 50 条结果中歌名和歌手相同、时长相差不超过 2 秒、唯一匹配且允许播放的歌曲才能点播。未匹配的结果置灰。音频、歌词和封面继续使用 NekoMusic，网易云 ID 不进入队列。
+
+### 配置搜索服务
+
+1. 在受控的 Node.js 服务器安装 [网易云官方 CLI](https://github.com/NetEase/skills)，用独立服务账户运行 ncm-cli configure 和 ncm-cli login。请先核实应用权限和使用范围。密钥及登录信息仅留在服务器。已暴露的凭据应先撤销并换新。
+2. 用 ncm-cli search song --keyword "晴天" 确认返回格式。当前适配器按模拟 JSON 测试，未用授权账号验证实际输出。支持 songs、songList 或 list 数组，duration、durationMs、dt 按毫秒解析，seconds 按秒解析。格式不兼容时检查 songsFromCli，服务会返回 503。不要把包含账号或授权信息的输出提交到仓库。
+3. 设置独立的随机服务令牌 NCM_SEARCH_TOKEN，至少 32 字符。Windows 还需设置 NCM_CLI_JS 指向官方包的 dist/index.js。执行 node tools/ktv/netease.mjs，监听 127.0.0.1:8789。通过 HTTPS 反向代理仅转发 POST /search。单进程限制为每秒最多一次，执行期间不并发。
+4. 在 [ESA 函数变量](https://help.aliyun.com/zh/edge-security-acceleration/esa/user-guide/function-variable) 配置 NCM_SEARCH_URL 为完整 HTTPS 搜索地址，NCM_SEARCH_TOKEN 使用加密变量，与服务端一致。发布包含 /live/ktv/netease 的版本。未配置时该接口返回 503，原搜索和播放仍可用。
+5. 执行 node tools/ktv/edge.test.mjs 做离线验证。上线前用真实关键词检查点播、版本错配、无结果与限流提示，再在 VRChat 验证同步。

@@ -23,7 +23,9 @@ namespace NewYearEve
         public AudioSource speaker;
         public KtvWords words;
         public VRCUrlInputField onlineInput;
-        public VRCUrl prefix;
+        public VRCUrl prefix, cloudPrefix;
+        public Text sourceLabel, searchHint;
+        private bool cloudSearch;
         public Text title, artist, byline, clock, state, page, pauseLabel, queueLabel;
         public Text[] rows;
         public Slider seekSlider, volumeSlider;
@@ -71,8 +73,22 @@ namespace NewYearEve
             Apply();
         }
 
+        private VRCUrl ActivePrefix() { return cloudSearch ? cloudPrefix : prefix; }
+
+        public void SwitchSearch()
+        {
+            if (listing) { OpenLibrary(); return; }
+            if (cloudSearch) { Picks(); return; }
+            cloudSearch = true;
+            awaiting = "";
+            first = found = 0;
+            status = "输入关键词搜索网易云";
+            OpenLibrary();
+        }
+
         public void Picks()
         {
+            cloudSearch = false;
             awaiting = "";
             status = "";
             first = 0;
@@ -92,13 +108,16 @@ namespace NewYearEve
         {
             CancelSearchEdit();
             listing = false;
+            sourceLabel.text = cloudSearch ? "网易云" : "Neko";
+            searchHint.text = cloudSearch ? "网易云搜歌 · 点击重置前缀，在末尾输入歌名或歌手 · 仅匹配到 Neko 音源的歌曲可点播" :
+                "点击重置前缀，在末尾输入歌名、歌手、拼音或编号";
             Browse();
         }
 
         public void BeginSearchEdit()
         {
             if (listing || !browse.activeSelf) return;
-            onlineInput.SetUrl(prefix);
+            onlineInput.SetUrl(ActivePrefix());
             editingSearch = true;
             if (Utilities.IsValid(Networking.LocalPlayer))
                 searchOrigin = Networking.LocalPlayer.GetPosition();
@@ -124,7 +143,7 @@ namespace NewYearEve
             cancelingSearch = true;
             editingSearch = false;
             if (onlineInput.isFocused) onlineInput.DeactivateInputField();
-            onlineInput.SetUrl(prefix);
+            onlineInput.SetUrl(ActivePrefix());
             cancelingSearch = false;
         }
 
@@ -133,14 +152,14 @@ namespace NewYearEve
             if (cancelingSearch || !editingSearch) return;
             bool moved = Walking();
             editingSearch = false;
-            if (moved) { onlineInput.SetUrl(prefix); return; }
+            if (moved) { onlineInput.SetUrl(ActivePrefix()); return; }
             VRCUrl url = onlineInput.GetUrl();
-            if (VRCUrl.IsNullOrEmpty(url) || !url.Get().StartsWith(prefix.Get()))
+            if (VRCUrl.IsNullOrEmpty(url) || !url.Get().StartsWith(ActivePrefix().Get()))
             {
-                onlineInput.SetUrl(prefix);
+                onlineInput.SetUrl(ActivePrefix());
                 return;
             }
-            if (url.Get() != prefix.Get()) Search();
+            if (url.Get() != ActivePrefix().Get()) Search();
         }
 
         public void Search()
@@ -148,9 +167,9 @@ namespace NewYearEve
             if (!startedUi || listing || !browse.activeSelf) return;
             VRCUrl url = onlineInput.GetUrl();
             string input = VRCUrl.IsNullOrEmpty(url) ? "" : url.Get();
-            if (!input.StartsWith(prefix.Get()) || input.Length <= prefix.Get().Length)
+            if (!input.StartsWith(ActivePrefix().Get()) || input.Length <= ActivePrefix().Get().Length)
             {
-                onlineInput.SetUrl(prefix);
+                onlineInput.SetUrl(ActivePrefix());
                 page.text = "请在网址末尾输入关键词";
                 return;
             }
@@ -159,7 +178,7 @@ namespace NewYearEve
             nextSearch = Time.time + 5.1f;
             searchTimeout = Time.time + 25;
             awaiting = input;
-            status = "正在搜索全库…";
+            status = cloudSearch ? "正在搜索网易云…" : "正在搜索全库…";
             first = found = 0;
             Refresh();
             VRCStringDownloader.LoadUrl(url, (IUdonEventReceiver)this);
@@ -176,7 +195,8 @@ namespace NewYearEve
         {
             if (result.Url.Get() != awaiting) return;
             awaiting = "";
-            status = result.ErrorCode == 429 ? "请求频繁，请稍后再搜" : "搜索失败，请检查网址权限";
+            status = cloudSearch && (result.ErrorCode == 503 || result.ErrorCode == 404) ? "网易云暂未接通，请切回 Neko" :
+                result.ErrorCode == 429 ? "请求频繁，请稍后再搜" : "搜索失败，请检查网址权限";
             Refresh();
         }
 
@@ -202,19 +222,19 @@ namespace NewYearEve
                         !row.TryGetValue("seconds", TokenType.Double, out length) ||
                         !row.TryGetValue("playable", TokenType.Boolean, out allowed)) continue;
                     int number = (int)id.Double;
-                    if (number <= 0) continue;
+                    if (number < 0 || (number == 0 && !cloudSearch)) continue;
                     matches[found] = number;
                     resultTitles[found] = name.String;
                     resultArtists[found] = singer.String;
                     lengths[found] = (int)length.Double;
-                    available[found] = allowed.Boolean && number < playUrls.Length && lengths[found] > 0;
+                    available[found] = allowed.Boolean && number > 0 && number < playUrls.Length && lengths[found] > 0;
                     found++;
                 }
             }
             Refresh();
         }
 
-        public void ListQueue() { CancelSearchEdit(); listing = true; first = 0; Browse(); }
+        public void ListQueue() { CancelSearchEdit(); listing = true; sourceLabel.text = "曲库"; first = 0; Browse(); }
         public void ShowNow() { CancelSearchEdit(); browse.SetActive(false); now.SetActive(true); }
         public void Previous() { first = Mathf.Max(0, first - rows.Length); Refresh(); }
         public void More() { if (first + rows.Length < (listing ? count : found)) first += rows.Length; Refresh(); }
@@ -235,7 +255,7 @@ namespace NewYearEve
                 int id = listing ? tracks[k] : matches[k];
                 bool enabledRow = listing || available[k];
                 rows[i].color = enabledRow ? Color.white : Color.gray;
-                string label = !enabledRow ? (id >= playUrls.Length ? "需更新" : "不可播") : listing ? (k == 0 ? "播放中" : "" + k) : (Queued(id) ? "已点" : "＋ 点歌");
+                string label = !enabledRow ? (id == 0 ? "未匹配" : id >= playUrls.Length ? "需更新" : "不可播") : listing ? (k == 0 ? "播放中" : "" + k) : (Queued(id) ? "已点" : "＋ 点歌");
                 rows[i].text = label + "     " + (listing ? queuedTitles[k] : resultTitles[k]) + "  /  " + (listing ? queuedArtists[k] : resultArtists[k]) + "     " +
                     Stamp(listing ? durations[k] : lengths[k]) + (listing ? "     " + names[k] + " 点播" : "");
             }

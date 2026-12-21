@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { bridge, songsFromCli } from './netease.mjs';
 import { ktv } from './edge.mjs';
 const combined = new URL('../live-relay/esa/index.js', import.meta.url);
 const server = existsSync(combined) ? (await import(combined)).default.fetch : ktv;
@@ -41,3 +42,39 @@ try {
   assert.equal((await call('search?q=test')).status,429);
   console.log('Search, filtering, MP3 redirect, invalid responses and throttling passed');
 } finally { globalThis.fetch = original; }
+
+const token = 'x'.repeat(32);
+const env = { NCM_SEARCH_URL:'https://search.example/search', NCM_SEARCH_TOKEN:token };
+const cloud = config => server(new Request('https://example.org/live/ktv/netease?q=rain'), {}, config);
+const input = {name:'Rain', artists:[{name:'A'}], dt:201000, originalId:9999999999};
+assert.throws(() => songsFromCli('not logged in'));
+assert.throws(() => songsFromCli('{"data":{"songs":[{}]}}'));
+const service = bridge(token, async q => {
+  assert.equal(q,'rain');
+  return songsFromCli(JSON.stringify({data:{songs:[input,{...input,dt:210000},
+    {...input,artists:[{name:'B'}]}, {...input,name:'Live'}, {...input,name:'Twin'}]}}));
+});
+await new Promise(resolve => service.listen(0,'127.0.0.1',resolve));
+const local = 'http://127.0.0.1:' + service.address().port + '/search';
+try {
+  assert.equal((await cloud()).status,503);
+  assert.equal((await cloud({...env,NCM_SEARCH_URL:'http://example.org/'})).status,503);
+  assert.equal((await original(local,{method:'POST'})).status,403);
+  globalThis.fetch = async (url,options) => {
+    if (url === env.NCM_SEARCH_URL) return original(local,options);
+    assert.equal(url,'https://music.nekocore.cn/api/music/search');
+    assert.equal(options.headers.Authorization,undefined);
+    assert.deepEqual(JSON.parse(options.body),{query:'rain'});
+    const row = {id:42,title:'rain',artist:'A',duration:200,playable:true};
+    return Response.json({success:true,results:[row,{...row,id:5,title:'Live',playable:false},
+      {...row,id:6,title:'Twin'},{...row,id:7,title:'Twin'}]});
+  };
+  const response = await cloud(env);
+  assert.equal(response.status,200);
+  const {results} = await response.json();
+  assert.deepEqual(results.map(r=>[r.id,r.playable]),[[42,true],[0,false],[0,false],[5,false],[0,false]]);
+  assert.equal(results[0].seconds,200);
+  assert.equal(JSON.stringify(results).includes('originalId'),false);
+  assert.equal((await cloud(env)).status,429);
+  console.log('Cloud adapter, auth, timing, ambiguity, unavailable tracks and source isolation passed');
+} finally { globalThis.fetch=original; service.close(); }

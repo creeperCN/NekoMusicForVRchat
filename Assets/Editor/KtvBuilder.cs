@@ -94,6 +94,7 @@ public static class KtvBuilder
         // Udon cannot construct VRCUrls dynamically. All rooms share immutable
         // ID-based addresses, without storing track metadata or search results here.
         deck.prefix = new VRCUrl(Gateway + "search?q=");
+        deck.cloudPrefix = new VRCUrl(Gateway + "netease?q=");
         deck.playUrls = words.details = words.covers = new VRCUrl[0];
         var sound = new GameObject("Room speaker");
         sound.transform.SetParent(root.transform, false);
@@ -182,7 +183,7 @@ public static class KtvBuilder
         UnityEventTools.AddStringPersistentListener(deck.onlineInput.onEndEdit,target.SendCustomEvent,"EndSearchEdit");
         Button(browser,"搜索","Search",551,286,201,true);
         Button(browser,"精选","Picks",-576,-302,146);
-        Label(browser,"点击重置前缀，在末尾输入歌名、歌手、拼音或编号",-113,224,1050,38,23,Muted,TextAnchor.MiddleLeft);
+        deck.searchHint = Label(browser,"点击重置前缀，在末尾输入歌名、歌手、拼音或编号",-113,224,1050,38,23,Muted,TextAnchor.MiddleLeft);
         deck.rows = new Text[5];
         for (int i=0;i<5;i++)
         {
@@ -192,7 +193,8 @@ public static class KtvBuilder
         }
         Button(browser,"上一页","Previous",-364,-302,210);
         deck.page = Label(browser,"",0,-302,480,54,28,Muted);
-        Button(browser,"下一页","More",364,-302,210);
+        Button(browser,"下一页","More",356,-302,194);
+        deck.sourceLabel = Button(browser,"Neko","SwitchSearch",561,-302,178,true);
         deck.browse.SetActive(false);
         deck.now.SetActive(true);
 
