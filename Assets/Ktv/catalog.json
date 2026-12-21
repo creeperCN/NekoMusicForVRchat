@@ -1,0 +1,130 @@
+{
+  "songs": [
+    {
+      "id": 43471,
+      "title": "晴天",
+      "artist": "逗逗一米八",
+      "seconds": 156,
+      "media": "/media/music/43471/hq.mp3"
+    },
+    {
+      "id": 33814,
+      "title": "晴天",
+      "artist": "大大怪将军 / 情之子",
+      "seconds": 216,
+      "media": "/media/music/33814/hq.mp3"
+    },
+    {
+      "id": 20198,
+      "title": "晴天",
+      "artist": "Lucky小爱",
+      "seconds": 278,
+      "media": "/media/music/20198/hq.mp3"
+    },
+    {
+      "id": 54547,
+      "title": "拜新年",
+      "artist": "凤凰传奇",
+      "seconds": 218,
+      "media": "/media/music/54547/hq.mp3"
+    },
+    {
+      "id": 28602,
+      "title": "青苹果乐园",
+      "artist": "小虎队",
+      "seconds": 222,
+      "media": "/media/music/28602/hq.mp3"
+    },
+    {
+      "id": 15501,
+      "title": "菊次郎的夏天（纯钢琴）",
+      "artist": "Masque_Jupiter",
+      "seconds": 135,
+      "media": "/media/music/15501/hq.mp3"
+    },
+    {
+      "id": 29727,
+      "title": "周杰伦",
+      "artist": "恶童ETON / 长江FLOW / Yelo.C",
+      "seconds": 193,
+      "media": "/media/music/29727/hq.mp3"
+    },
+    {
+      "id": 52138,
+      "title": "烟花易冷",
+      "artist": "周杰伦",
+      "seconds": 263,
+      "media": "/media/music/52138/hq.mp3"
+    },
+    {
+      "id": 50486,
+      "title": "明明就",
+      "artist": "周杰伦",
+      "seconds": 260,
+      "media": "/media/music/50486/hq.mp3"
+    },
+    {
+      "id": 36743,
+      "title": "陈奕迅-富士山下 (DJ版)",
+      "artist": "DJ阿福",
+      "seconds": 407,
+      "media": "/media/music/36743/36743.mp3"
+    },
+    {
+      "id": 58364,
+      "title": "浮夸(Live)",
+      "artist": "陈奕迅",
+      "seconds": 275,
+      "media": "/media/music/58364/hq.mp3"
+    },
+    {
+      "id": 58152,
+      "title": "等(Live)",
+      "artist": "陈奕迅",
+      "seconds": 255,
+      "media": "/media/music/58152/hq.mp3"
+    },
+    {
+      "id": 56924,
+      "title": "Hey Jude",
+      "artist": "孙燕姿",
+      "seconds": 274,
+      "media": "/media/music/56924/hq.mp3"
+    },
+    {
+      "id": 47702,
+      "title": "咕叽咕叽",
+      "artist": "孙燕姿",
+      "seconds": 272,
+      "media": "/media/music/47702/hq.mp3"
+    },
+    {
+      "id": 46138,
+      "title": "中间地带",
+      "artist": "孙燕姿",
+      "seconds": 270,
+      "media": "/media/music/46138/hq.mp3"
+    },
+    {
+      "id": 39592,
+      "title": "溯 纯音乐",
+      "artist": "我不配",
+      "seconds": 180,
+      "media": "/media/music/39592/hq.mp3"
+    },
+    {
+      "id": 46449,
+      "title": "森林狂想曲 (钢琴版)",
+      "artist": "纯音乐",
+      "seconds": 109,
+      "media": "/media/music/46449/hq.mp3"
+    },
+    {
+      "id": 46402,
+      "title": "单簧管波尔卡",
+      "artist": "纯音乐",
+      "seconds": 202,
+      "media": "/media/music/46402/hq.mp3"
+    }
+  ]
+}
