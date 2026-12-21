@@ -9,10 +9,11 @@ Unity 2022.3.22f1 / VRChat Worlds SDK 3.10.7 / UdonSharp。首版面向 Windows�
 ## 使用范围
 
 - 在「全库搜索」保留网址前缀，在末尾输入歌名、歌手、拼音、歌词或编号，回车或点「搜索」。每次提交实时请求 NekoMusic，最多返回 50 条，每页 5 首。每人单独浏览，禁播结果置灰。两次请求需间隔约 5 秒，歌词下载也可能延迟搜索。点击「精选」可重置输入、查看预置的 18 首。
-- 全房共享最多 16 首（含当前歌曲），同曲去重。点歌人来自请求发起者的 VRChat 昵称。队列所有者处理请求、切歌、暂停和时间同步。音量与重试只影响本机。
+- 全房共享最多 16 首（含当前歌曲），同曲去重。点歌人来自请求发起者的 VRChat 昵称。队列所有者处理请求、切歌、暂停和时间同步。拖动进度条可预览时间，停止拖动约 0.28 秒后同步跳转。切歌需要在 3 秒内再次点击确认，换曲时显示歌名和点歌人。
+- 音量滑杆、沉浸声和重试只影响本机。默认以房间音箱播放，开启沉浸声后改为立体声，离开音箱 2 至 7 米范围时逐渐衰减至静音。
 - 按本地播放时间显示歌词。支持 Neko 逐字或逐词时间戳、单时间标签 LRC、纯音乐提示。若缺少可靠的逐词宽度或时间数据则按行显示。五行滚动，显示封面与下一首。
 - 搜索关键词通过 GET 网址发送到 ESA，可能出现在访问日志中。不要输入隐私信息。点歌人昵称只在实例内同步。ESA 在播放时获取平台返回的同源 MP3 路径，经 302 由用户直接访问 music.nekocore.cn。公开实例上线前确认域名配置、音乐及歌词使用权。
-- 验证范围为 Unity Windows 目标编译、预制件绑定、编辑器搜索和模拟歌词渲染。仍需在 VRChat 双客户端验证 AVPro MP3 音频、加入同步、移交所有权、切歌和域名权限。Unity 编辑器无法代替 AVPro 实机验证。
+- 验证范围为 Unity Windows 目标编译、预制件绑定、编辑器模拟滑杆拖动、搜索和歌词渲染。仍需在 VRChat 双客户端验证 AVPro MP3 音频、加入同步、移交所有权、切歌和域名权限。Unity 编辑器无法代替 AVPro 实机验证。
 
 ## 实时搜索服务
 
@@ -29,7 +30,7 @@ Unity 2022.3.22f1 / VRChat Worlds SDK 3.10.7 / UdonSharp。首版面向 Windows�
    ./tools/ktv/install-font.ps1 -AcceptMiSansLicense -Project 'D:\Worlds\MyWorld'
    ~~~
 
-3. 打开 Unity，将 Assets/Ktv/Suimu.prefab 拖入有 VRC Scene Descriptor 的场景。屏幕宽约 2.04 米，朝向本地负 Z。也可执行 New Year Eve → KTV → Rebuild music screen 自动安装或重建。若场景含 KTV screen 锚点，将按原地图的墙面方向定位。保存场景。
+3. 打开 Unity，将 Assets/Ktv/Suimu.prefab 拖入有 VRC Scene Descriptor 的场景。屏幕宽约 2.88 米，朝向本地负 Z。也可执行 New Year Eve → KTV → Rebuild music screen 自动安装或重建。若场景含 KTV screen 锚点，将按原地图的墙面方向定位。保存场景。
 4. 允许外部网址访问，按需在世界设置中添加 ESA 主机和 music.nekocore.cn。先在私有房间验证。编辑器测试入口为 KtvCheck.Preview，需已有预制件。KtvCheck.Run 与 KtvBuilder.Batch 专用于原地图的批量场景集成，会保存主场景。
 
 ## 更新精选曲目（不影响全库搜索）

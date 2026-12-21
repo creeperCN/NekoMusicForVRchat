@@ -69,6 +69,8 @@ public static class KtvBuilder
         var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
         var old = scene.GetRootGameObjects().FirstOrDefault(go =>
             PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(go) == Prefab);
+        var detached = scene.GetRootGameObjects().SingleOrDefault(go =>
+            go != old && go.name == Root && go.GetComponent<KtvDeck>());
         var root = new GameObject(Root);
         var player = root.AddComponent<VRCAVProVideoPlayer>();
         var video = new SerializedObject(player);
@@ -107,24 +109,25 @@ public static class KtvBuilder
         speaker.FindProperty("mode").enumValueIndex = (int)VRCAVProVideoSpeaker.ChannelMode.StereoMix;
         speaker.ApplyModifiedPropertiesWithoutUndo();
 
-        var ui = Rect(root.transform,"KTV",0,0,1440,1050);
-        ui.localScale = Vector3.one * .00142f;
+        var ui = Rect(root.transform,"KTV",0,0,1600,900); // 16:9 world screen
+        ui.localScale = Vector3.one * .0018f;
         ui.gameObject.AddComponent<Canvas>().renderMode = RenderMode.WorldSpace;
         ui.gameObject.AddComponent<GraphicRaycaster>();
         var box = ui.gameObject.AddComponent<BoxCollider>();
         box.isTrigger = true;
-        box.size = new Vector3(1440,1050,2);
+        box.size = new Vector3(1600,900,2);
         ui.gameObject.AddComponent<VRC.SDK3.Components.VRCUiShape>();
-        words.ambient = Rect(ui,"Backdrop",0,0,1440,1050).gameObject.AddComponent<RawImage>();
+        words.ambient = Rect(ui,"Backdrop",0,0,1600,900).gameObject.AddComponent<RawImage>();
         words.ambient.raycastTarget = false;
-        const string materialPath = "Assets/Ktv/Atmosphere.mat";
-        var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
-        if (!material)
-        {
-            material = new Material(Shader.Find("Suimu/Album Atmosphere"));
-            AssetDatabase.CreateAsset(material, materialPath);
-        }
-        words.ambient.material = material;
+        // Solid dark panel: the previous Suimu/Album Atmosphere custom UI material leaked the
+        // downloaded album art full-screen in VRChat and hid the player UI.
+        words.ambient.material = null;
+        // RawImage.OnPopulateMesh draws nothing when texture is null; use a persisted tiny white
+        // texture asset so the dark color really paints an opaque solid panel over the world behind it.
+        var solid = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Ktv/BackdropWhite.png");
+        if (!solid) throw new Exception("Missing KTV BackdropWhite texture");
+        words.ambient.texture = solid;
+        words.ambient.color = new Color(0.055f, 0.065f, 0.09f, 1f);
         Label(ui,"岁暮音乐   /   KTV",-448,451,430,58,39,Gold,TextAnchor.MiddleLeft);
         Button(ui,"正在播放","ShowNow",162,449,192);
         Button(ui,"全库搜索","OpenLibrary",372,449,192,true);
@@ -173,11 +176,11 @@ public static class KtvBuilder
         UnityEventTools.AddStringPersistentListener(deck.onlineInput.onEndEdit,target.SendCustomEvent,"Search");
         Button(browser,"搜索","Search",551,286,201,true);
         Button(browser,"精选","Picks",-576,-302,146);
-        Label(browser,"保留前缀，在末尾输入歌名、歌手、拼音或编号",548,-302,200,72,19,Muted);
+        Label(browser,"保留前缀，在末尾输入歌名、歌手、拼音或编号",-113,224,1050,38,23,Muted,TextAnchor.MiddleLeft);
         deck.rows = new Text[5];
         for (int i=0;i<5;i++)
         {
-            var row = Button(browser,"","Row"+i,0,176-i*98,1304);
+            var row = Button(browser,"","Row"+i,0,164-i*94,1304);
             row.alignment = TextAnchor.MiddleLeft;
             deck.rows[i] = row;
         }
@@ -189,20 +192,25 @@ public static class KtvBuilder
 
         deck.state = Label(ui,"从曲库选择第一首歌",-165,-322,960,46,26,Muted,TextAnchor.MiddleLeft);
         deck.clock = Label(ui,"",490,-322,316,46,27,White,TextAnchor.MiddleRight);
-        var track = Panel(ui,"Timeline",0,-355,1300,7,Tile);
-        track.sprite = null;
-        deck.progress = Panel(track.transform,"Elapsed",0,0,1300,7,Gold);
-        deck.progress.type = Image.Type.Filled;
-        deck.progress.fillMethod = Image.FillMethod.Horizontal;
-        deck.progress.fillAmount = 0;
-        Button(ui,"音量 −","Quieter",-562,-416,177);
-        Button(ui,"音量 ＋","Louder",-356,-416,177);
-        deck.pauseLabel = Button(ui,"暂停","Toggle",0,-416,220,true);
-        Button(ui,"切歌","Skip",358,-416,177);
-        Button(ui,"重试","Retry",562,-416,177);
+        deck.seekSlider = Bar(ui,"Scrub",0,-355,1300,0);
+        deck.seekSlider.interactable = false;
+        deck.volumeLabel = Label(ui,"音量 55%",-582,-416,148,52,26,White);
+        deck.volumeSlider = Bar(ui,"AdjustVolume",-393,-416,210,deck.speaker.volume);
+        deck.immersionLabel = Button(ui,"沉浸声 关","ToggleImmersion",-151,-416,208);
+        deck.pauseLabel = Button(ui,"暂停","Toggle",80,-416,208,true);
+        deck.skipLabel = Button(ui,"切歌","Skip",316,-416,208);
+        Button(ui,"重试","Retry",550,-416,200);
         Label(ui,"本程序接入 Neko歌姬计划 API，API 技术来源：Neko歌姬计划   ·   使用 MiSans 字体",0,-470,1370,30,18,Muted);
         Label(ui,"https://github.com/FantasyNetworkCN/NekoMusicDocs      ·      https://github.com/creeperCN/NekoMusicForVRchat",0,-498,1370,28,18,Muted);
 
+        // 16:9 screen: the original 1440x1050 composition is kept intact inside a uniform
+        // 900/1050-scaled Content wrapper centred on the 1600x900 canvas (no stretched fonts).
+        var content = Rect(ui,"Content",0,0,1440,1050);
+        content.localScale = new Vector3(900f/1050f,900f/1050f,1f);
+        for(int i=ui.childCount-1;i>=0;i--){ var ch=ui.GetChild(i); if(ch==content||ch.name=="Backdrop") continue; ch.SetParent(content,false); }
+        // VRC Ui Shape requirement: the Canvas and all its children must NOT be on the UI layer.
+        // The UI layer makes the canvas render but prevents VRChat's pointer from clicking buttons.
+        foreach(var t in ui.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 0;
         UdonSharpEditorUtility.CopyProxyToUdon(words);
         UdonSharpEditorUtility.CopyProxyToUdon(deck);
         var prefab = PrefabUtility.SaveAsPrefabAsset(root, Prefab);
@@ -210,7 +218,26 @@ public static class KtvBuilder
         if (!prefab) throw new Exception("KTV prefab save failed");
         var installed = old ? old : (GameObject)PrefabUtility.InstantiatePrefab(prefab);
         installed.name = Root;
-        if (screen) installed.transform.SetPositionAndRotation(screen.transform.position + Vector3.left * .115f,Quaternion.Euler(0,90,0));
+        if (detached)
+        {
+            // Migrate the unpacked screen without changing its room placement or network IDs.
+            installed.transform.SetPositionAndRotation(detached.transform.position,detached.transform.rotation);
+            foreach (var descriptor in UnityEngine.Object.FindObjectsOfType<VRC_SceneDescriptor>())
+            {
+                var data = new SerializedObject(descriptor);
+                var ids = data.FindProperty("NetworkIDs");
+                for (int i=0;i<ids.arraySize;i++)
+                {
+                    var obj = ids.GetArrayElementAtIndex(i).FindPropertyRelative("gameObject");
+                    if (obj.objectReferenceValue == detached) obj.objectReferenceValue = installed;
+                    else if (obj.objectReferenceValue == detached.GetComponent<KtvDeck>().words.gameObject)
+                        obj.objectReferenceValue = installed.GetComponent<KtvDeck>().words.gameObject;
+                }
+                data.ApplyModifiedPropertiesWithoutUndo();
+            }
+            UnityEngine.Object.DestroyImmediate(detached);
+        }
+        else if (screen) installed.transform.SetPositionAndRotation(screen.transform.position + Vector3.left * .215f,Quaternion.Euler(0,90,0)); // +0.10m clearance for world-space canvas
         else if (!old) installed.transform.position = new Vector3(0,1.5f,0);
         PrefabUtility.RecordPrefabInstancePropertyModifications(installed.transform);
         EditorSceneManager.MarkSceneDirty(scene);
@@ -285,6 +312,25 @@ public static class KtvBuilder
         t.text = value;
         t.raycastTarget = false;
         return t;
+    }
+
+    static Slider Bar(Transform parent,string action,float x,float y,float width,float initial)
+    {
+        var hit = Panel(parent,action,x,y,width+30,44,Color.clear);
+        hit.raycastTarget = true;
+        var rail = Panel(hit.transform,"Rail",0,0,width,9,Muted);
+        rail.sprite = null;
+        var fill = Panel(rail.transform,"Fill",0,0,0,0,Gold);
+        fill.sprite = null;
+        var knob = Panel(rail.transform,"Handle",0,0,28,19,Gold);
+        var bar = hit.gameObject.AddComponent<Slider>();
+        bar.navigation = new Navigation { mode = Navigation.Mode.None };
+        bar.fillRect = fill.rectTransform;
+        bar.handleRect = knob.rectTransform;
+        bar.targetGraphic = knob;
+        bar.value = initial;
+        UnityEventTools.AddStringPersistentListener(bar.onValueChanged,target.SendCustomEvent,action);
+        return bar;
     }
 
     static Text Button(Transform parent,string text,string action,float x,float y,float width,bool accent=false)

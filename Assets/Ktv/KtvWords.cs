@@ -31,7 +31,6 @@ namespace NewYearEve
             song = index;
             total = 0;
             focus = -2;
-            ambient.texture = null;
             art.texture = null;
             art.enabled = false;
             if (images != null) images.Dispose();
@@ -50,7 +49,8 @@ namespace NewYearEve
         {
             if (song < 0 || result.Url.Get() != covers[song].Get()) return;
             art.texture = result.Result;
-            ambient.texture = result.Result;
+            // Backdrop stays a solid dark UI panel; do not assign album art to it.
+            // (The custom atmosphere shader was not reliable in VRChat and leaked the cover full-screen.)
             art.enabled = true;
         }
 

@@ -17,7 +17,9 @@ public static class KtvCompile
             AssetDatabase.CreateAsset(program, path + ".asset");
         }
         AssetDatabase.SaveAssets();
-        UdonSharpProgramAsset.CompileAllCsPrograms(true);
+        UdonSharp.Compiler.UdonSharpCompilerV1.CompileSync();
+        if (UdonSharpProgramAsset.AnyUdonSharpScriptHasError())
+            throw new System.Exception("KTV Udon compilation failed");
         AssetDatabase.SaveAssets();
         Debug.Log("KTV compile finished");
     }

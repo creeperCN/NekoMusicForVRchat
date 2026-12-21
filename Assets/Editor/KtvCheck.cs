@@ -13,7 +13,15 @@ public static class KtvCheck
     public static void Run()
     {
         KtvBuilder.Batch();
-        if (UnityEngine.Object.FindObjectsOfType<KtvDeck>().Length != 1)
+        VerifyInstalled();
+    }
+
+    public static void VerifyInstalled()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/NewYearEve_Main.unity");
+        var installed = UnityEngine.Object.FindObjectsOfType<KtvDeck>();
+        if (installed.Length != 1 || !installed[0].seekSlider || !installed[0].volumeSlider ||
+            !installed[0].skipLabel || !installed[0].immersionLabel || !installed[0].words)
             throw new Exception("Expected one KTV in scene");
         Preview();
     }
@@ -36,13 +44,32 @@ public static class KtvCheck
             deck.playUrls.Length != words.details.Length || deck.rows.Length != 5 ||
             UdonSharpEditorUtility.GetBackingUdonBehaviour(deck).SyncMethod != Networking.SyncType.Manual)
             throw new Exception("Invalid KTV wiring");
+        foreach (var t in go.GetComponentsInChildren<Transform>(true))
+            if (t.gameObject.layer == 5) throw new Exception("KTV pointer blocked on " + t.name);
+        foreach (var bar in new[] { deck.seekSlider, deck.volumeSlider })
+            if (!bar || !bar.fillRect || !bar.handleRect || bar.onValueChanged.GetPersistentTarget(0) != backing ||
+                !bar.GetComponent<UnityEngine.UI.Image>().raycastTarget) throw new Exception("Broken slider");
+        var events = new GameObject("Pointer").AddComponent<UnityEngine.EventSystems.EventSystem>();
+        deck.seekSlider.interactable = true;
+        TestDrag(deck.seekSlider,events,.75f);
+        TestDrag(deck.seekSlider,events,.1f);
+        deck.seekSlider.value = 0;
+        deck.seekSlider.interactable = false;
+        TestDrag(deck.volumeSlider,events,.27f);
+        deck.AdjustVolume();
+        if (!Mathf.Approximately(deck.speaker.volume,.27f)) throw new Exception("Volume failed");
+        deck.ToggleImmersion();
+        if (deck.speaker.spatialBlend != 0) throw new Exception("Stereo failed");
+        deck.ToggleImmersion();
+        deck.volumeSlider.value = .55f;
+        deck.AdjustVolume();
         var cam = new GameObject("Preview").AddComponent<Camera>();
         cam.transform.position = Vector3.back * 3;
         cam.orthographic = true;
-        cam.orthographicSize = .76f;
+        cam.orthographicSize = .81f;
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = Color.black;
-        cam.targetTexture = new RenderTexture(1440,1050,24);
+        cam.targetTexture = new RenderTexture(1600,900,24);
 
         deck.OpenLibrary();
         deck.ParseResults("{\"results\":[{\"id\":59637,\"title\":\"淋一场雨\",\"artist\":\"LBI利比（时柏尘）\",\"seconds\":201,\"playable\":true},{\"id\":12,\"title\":\"不可播放测试\",\"artist\":\"测试\",\"seconds\":135,\"playable\":false}]}");
@@ -65,10 +92,21 @@ public static class KtvCheck
         deck.artist.text = "歌词同步测试";
         deck.byline.text = "MAX  点播";
         deck.state.text = "下一首    拜新年";
-        deck.progress.fillAmount = .38f;
+        deck.seekSlider.interactable = true;
+        deck.seekSlider.value = .38f;
         deck.clock.text = "01:22  /  03:36";
         Capture(cam,"lyrics");
         Debug.Log("KTV checks passed");
+    }
+
+    static void TestDrag(UnityEngine.UI.Slider bar, UnityEngine.EventSystems.EventSystem events, float fraction)
+    {
+        Canvas.ForceUpdateCanvases();
+        var rail = (RectTransform)bar.handleRect.parent;
+        var pointer = new UnityEngine.EventSystems.PointerEventData(events);
+        pointer.position = rail.TransformPoint(new Vector3(rail.rect.xMin + rail.rect.width * fraction,0,0));
+        bar.OnDrag(pointer);
+        if (Mathf.Abs(bar.value - fraction) > .001f) throw new Exception("Drag failed on " + bar.name);
     }
 
     static void Capture(Camera cam,string name)
@@ -77,8 +115,8 @@ public static class KtvCheck
         Canvas.ForceUpdateCanvases();
         cam.Render();
         RenderTexture.active = cam.targetTexture;
-        var image = new Texture2D(1440,1050,TextureFormat.RGB24,false);
-        image.ReadPixels(new Rect(0,0,1440,1050),0,0);
+        var image = new Texture2D(1600,900,TextureFormat.RGB24,false);
+        image.ReadPixels(new Rect(0,0,1600,900),0,0);
         Directory.CreateDirectory("../output");
         File.WriteAllBytes("../output/ktv-" + name + ".png", image.EncodeToPNG());
         RenderTexture.active = null;

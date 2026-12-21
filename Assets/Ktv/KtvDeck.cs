@@ -26,7 +26,12 @@ namespace NewYearEve
         public VRCUrl prefix;
         public Text title, artist, byline, clock, state, page, pauseLabel, queueLabel;
         public Text[] rows;
-        public Image progress;
+        public Slider seekSlider, volumeSlider;
+        public Text volumeLabel, immersionLabel, skipLabel;
+        [UdonSynced] private int seekVersion;
+        private int appliedSeek;
+        private bool updatingSlider, immersive;
+        private float commitAt, skipUntil, announceUntil, nextMix;
         public GameObject browse, now;
 
         // The front entry is always the current track. Only the owner mutates the queue.
@@ -245,9 +250,76 @@ namespace NewYearEve
         }
 
         public void Toggle() { SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(Control), generation, false); }
-        public void Skip() { SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(Control), generation, true); }
-        public void Quieter() { speaker.volume = Mathf.Clamp01(speaker.volume - .1f); }
-        public void Louder() { speaker.volume = Mathf.Clamp01(speaker.volume + .1f); }
+        public void Skip()
+        {
+            if (count == 0) return;
+            if (Time.time >= skipUntil)
+            {
+                skipUntil = Time.time + 3;
+                skipLabel.text = count > 1 ? "确认切歌" : "确认结束";
+                return;
+            }
+            ResetSkip();
+            SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(Control), generation, true);
+        }
+
+        private void ResetSkip()
+        {
+            skipUntil = 0;
+            skipLabel.text = "切歌";
+        }
+
+        public void AdjustVolume()
+        {
+            volumeLabel.text = "音量 " + Mathf.RoundToInt(volumeSlider.value * 100) + "%";
+            Mix();
+        }
+
+        public void ToggleImmersion()
+        {
+            immersive = !immersive;
+            immersionLabel.text = immersive ? "沉浸声 开" : "沉浸声 关";
+            speaker.spatialBlend = immersive ? 0f : 1f;
+            Mix();
+        }
+
+        private void Mix()
+        {
+            float gain = volumeSlider.value;
+            // Keep stereo local to the same listening area as the room speaker.
+            if (immersive && Utilities.IsValid(Networking.LocalPlayer))
+            {
+                float distance = Vector3.Distance(Networking.LocalPlayer.GetPosition(), speaker.transform.position);
+                gain *= 1f - Mathf.InverseLerp(speaker.minDistance, speaker.maxDistance, distance);
+            }
+            speaker.volume = gain;
+            nextMix = Time.time + .1f;
+        }
+
+        private void ShowProgress(float value)
+        {
+            updatingSlider = true;
+            seekSlider.value = value;
+            updatingSlider = false;
+        }
+
+        public void Scrub()
+        {
+            if (updatingSlider || !ready || count == 0 || awaitingOwner) return;
+            // Coalesce slider changes so a drag does not flood the owner.
+            commitAt = Time.time + .28f;
+            clock.text = Stamp((int)(seekSlider.value * durations[0])) + "  /  " + Stamp(durations[0]);
+        }
+
+        [NetworkCallable(maxEventsPerSecond: 3)]
+        public void Seek(int version, int milliseconds)
+        {
+            if (!Networking.IsOwner(gameObject) || version != generation || count == 0 || awaitingOwner) return;
+            offset = Mathf.Clamp(milliseconds, 0, durations[0] * 1000 - 1);
+            started = Networking.GetServerTimeInMilliseconds();
+            seekVersion++;
+            Publish();
+        }
 
         [NetworkCallable(maxEventsPerSecond: 2)]
         public void Control(int version, bool skip)
@@ -285,12 +357,17 @@ namespace NewYearEve
             pauseLabel.text = paused ? "继续" : "暂停";
             if (generation != applied)
             {
+                announceUntil = applied >= 0 && count > 0 ? Time.time + 4 : 0;
                 applied = generation;
+                appliedSeek = seekVersion;
+                commitAt = 0;
+                ResetSkip();
+                seekSlider.interactable = false;
                 ready = false;
                 loading = false;
                 player.Stop();
                 message = "";
-                progress.fillAmount = 0;
+                ShowProgress(0);
                 words.SelectSong(count == 0 ? -1 : tracks[0]);
             }
             if (count == 0)
@@ -305,12 +382,28 @@ namespace NewYearEve
             title.text = queuedTitles[0];
             artist.text = queuedArtists[0];
             byline.text = names[0] + "  点播";
-            state.text = count > 1 ? "下一首    " + queuedTitles[1] + "  ·  " + names[1] : "队列中暂无下一首";
+            ShowQueueStatus();
+            seekSlider.interactable = ready && !awaitingOwner;
+            if (appliedSeek != seekVersion)
+            {
+                appliedSeek = seekVersion;
+                if (ready) player.SetTime(Position() * .001f);
+            }
             if (ready)
             {
                 if (paused || awaitingOwner) player.Pause();
                 else if (!player.IsPlaying) player.Play();
             }
+        }
+
+        private void ShowQueueStatus()
+        {
+            if (Time.time < announceUntil)
+            {
+                state.text = "正在切换    " + queuedTitles[0] + "  ·  " + names[0] + " 点播";
+                return;
+            }
+            state.text = count > 1 ? "下一首    " + queuedTitles[1] + "  ·  " + names[1] : "队列中暂无下一首";
         }
 
         public override void OnVideoReady()
@@ -319,6 +412,7 @@ namespace NewYearEve
             loading = false;
             ready = true;
             if (awaitingOwner && Networking.IsOwner(gameObject)) StartClock();
+            seekSlider.interactable = !awaitingOwner;
             player.Play();
             player.SetTime(Position() * .001f);
             if (paused || awaitingOwner) player.Pause();
@@ -350,6 +444,8 @@ namespace NewYearEve
             ready = false;
             loading = false;
             message = reason;
+            commitAt = 0;
+            seekSlider.interactable = false;
             deadline = Time.time + 5;
             player.Stop();
         }
@@ -367,7 +463,20 @@ namespace NewYearEve
                 status = "搜索超时，请重试";
                 Refresh();
             }
+            if (immersive && Time.time >= nextMix) Mix();
             if (count == 0 || !startedUi) return;
+            if (skipUntil > 0 && Time.time >= skipUntil) ResetSkip();
+            if (announceUntil > 0 && Time.time >= announceUntil)
+            {
+                announceUntil = 0;
+                ShowQueueStatus();
+            }
+            if (commitAt > 0 && Time.time >= commitAt)
+            {
+                commitAt = 0;
+                SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(Seek), generation,
+                    Mathf.RoundToInt(seekSlider.value * durations[0] * 1000f));
+            }
             int id = tracks[0];
             float target = Position() * .001f;
             if (Networking.IsOwner(gameObject) && !paused && target >= durations[0]) { Advance(); return; }
@@ -396,10 +505,11 @@ namespace NewYearEve
             }
             if (Time.time < redraw) return;
             redraw = Time.time + .033f;
-            progress.fillAmount = t / durations[0];
+            if (now.activeSelf) words.Tick((int)(t * 1000));
+            if (commitAt > 0) return;
+            ShowProgress(t / durations[0]);
             string time = Stamp((int)t) + "  /  " + Stamp(durations[0]);
             if (clock.text != time) clock.text = time;
-            if (now.activeSelf) words.Tick((int)(t * 1000));
         }
 
         private string Stamp(int s) { return (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60); }
