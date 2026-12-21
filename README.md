@@ -54,7 +54,7 @@ Unity 2022.3.22f1 / VRChat Worlds SDK 3.10.7 / UdonSharp。首版面向 Windows�
 ### 配置搜索服务
 
 1. 在受控的 Node.js 服务器安装 [网易云官方 CLI](https://github.com/NetEase/skills)，用独立服务账户运行 ncm-cli configure 和 ncm-cli login。请先核实应用权限和使用范围。密钥及登录信息仅留在服务器。已暴露的凭据应先撤销并换新。
-2. 用 ncm-cli search song --keyword "晴天" 确认返回格式。当前适配器按模拟 JSON 测试，未用授权账号验证实际输出。支持 songs、songList 或 list 数组，duration、durationMs、dt 按毫秒解析，seconds 按秒解析。格式不兼容时检查 songsFromCli，服务会返回 503。不要把包含账号或授权信息的输出提交到仓库。
+2. 用 ncm-cli search song --keyword "晴天" 确认返回格式。已用官方 CLI 0.1.7 和授权账号验证 data.records，优先读取 fullArtists，跳过标为私有或不可见的曲目。另支持 songs、songList 或 list 数组，duration、durationMs、dt 按毫秒解析，seconds 按秒解析。格式不兼容时检查 songsFromCli，服务会返回 503。不要把包含账号或授权信息的输出提交到仓库。
 3. 设置独立的随机服务令牌 NCM_SEARCH_TOKEN，至少 32 字符。Windows 还需设置 NCM_CLI_JS 指向官方包的 dist/index.js。执行 node tools/ktv/netease.mjs，监听 127.0.0.1:8789。通过 HTTPS 反向代理仅转发 POST /search。单进程限制为每秒最多一次，执行期间不并发。
 4. 在 [ESA 函数变量](https://help.aliyun.com/zh/edge-security-acceleration/esa/user-guide/function-variable) 配置 NCM_SEARCH_URL 为完整 HTTPS 搜索地址，NCM_SEARCH_TOKEN 使用加密变量，与服务端一致。发布包含 /live/ktv/netease 的版本。未配置时该接口返回 503，原搜索和播放仍可用。
-5. 执行 node tools/ktv/edge.test.mjs 做离线验证。上线前用真实关键词检查点播、版本错配、无结果与限流提示，再在 VRChat 验证同步。
+5. 执行 node tools/ktv/edge.test.mjs 做离线验证。配置 CLI 后执行 node tools/ktv/netease.live.mjs 可用当前账号实测《拜新年》，程序临时启动本机搜索服务，查询两个平台并读取匹配音频的前 64 字节，不需要公网地址。上线前用真实关键词检查点播、版本错配、无结果与限流提示，再在 VRChat 验证同步。

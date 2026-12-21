@@ -8,13 +8,15 @@ import { pathToFileURL } from 'node:url';
 const run = promisify(execFile);
 export function songsFromCli(stdout) {
   const response = JSON.parse(stdout.trim());
+  if (response.code != null && response.code !== 200) throw new Error('Search failed');
   const data = response.data ?? response.result ?? response;
-  const list = data.songs ?? data.songList ?? data.list ?? data;
+  const list = data.records ?? data.songs ?? data.songList ?? data.list ?? data;
   if (!Array.isArray(list)) throw new Error('Unknown search response');
   const songs = [];
   for (const row of list.slice(0, 50)) {
+    if (row?.privateCloudSong === true || row?.visible === false) continue;
     const title = row?.name ?? row?.songName ?? row?.title;
-    const artists = row?.artists ?? row?.ar ?? row?.artistName ?? row?.artist;
+    const artists = row?.fullArtists?.length ? row.fullArtists : row?.artists ?? row?.ar ?? row?.artistName ?? row?.artist;
     const artist = Array.isArray(artists)
       ? artists.map(a => typeof a === 'string' ? a : a?.name).filter(Boolean).join('/') : artists;
     const seconds = Math.round(Number(row?.seconds ?? (row?.durationMs ?? row?.dt ?? row?.duration) / 1000));
@@ -27,11 +29,11 @@ export function songsFromCli(stdout) {
 }
 
 async function search(query) {
-  const args = ['search','song','--keyword',query];
+  const args = ['search','song','--keyword',query,'--limit','50','--output','json'];
   // Windows npm shims require a shell. Use the actual Node entry point there.
   const entry = process.env.NCM_CLI_JS;
   const {stdout} = await run(entry ? process.execPath : 'ncm-cli', entry ? [entry,...args] : args,
-    { shell:false, windowsHide:true, timeout:12000, maxBuffer:1024*1024 });
+    { shell:false, windowsHide:true, timeout:18000, maxBuffer:1024*1024 });
   return songsFromCli(stdout);
 }
 

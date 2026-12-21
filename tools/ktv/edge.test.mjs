@@ -47,6 +47,12 @@ const token = 'x'.repeat(32);
 const env = { NCM_SEARCH_URL:'https://search.example/search', NCM_SEARCH_TOKEN:token };
 const cloud = config => server(new Request('https://example.org/live/ktv/netease?q=rain'), {}, config);
 const input = {name:'Rain', artists:[{name:'A'}], dt:201000, originalId:9999999999};
+const record = {name:'测试',duration:201321,artists:[],fullArtists:[{name:'甲'},{name:'乙'}]};
+assert.deepEqual(songsFromCli(JSON.stringify({code:200,data:{recordCount:3,records:[
+  record,{...record, privateCloudSong:true},{...record, visible:false}
+]}})), [{title:'测试',artist:'甲/乙',seconds:201}]);
+assert.deepEqual(songsFromCli('{"code":200,"data":{"recordCount":0,"records":[]}}'),[]);
+assert.throws(() => songsFromCli('{"code":401,"data":{"records":[]}}'));
 assert.throws(() => songsFromCli('not logged in'));
 assert.throws(() => songsFromCli('{"data":{"songs":[{}]}}'));
 const service = bridge(token, async q => {
