@@ -24,19 +24,43 @@ namespace NewYearEve
         private string[] texts = new string[1024];
         private DataList[] parts = new DataList[1024];
         private float[] widths = new float[257];
-        private float scroll;
+        private float[] wordStarts = new float[256], wordEnds = new float[256];
+        private int wordCount, wordIndex;
+        private float scrollStart;
+        private bool scrolling;
+
+        private void PlaceLines(float offset)
+        {
+            for (int i=0;i<lines.Length;i++)
+                lines[i].rectTransform.anchoredPosition = new Vector2(0,(2-i)*98 + offset);
+            clip.anchoredPosition = new Vector2(0,offset);
+        }
+
+        private void ClearLyrics()
+        {
+            for (int i=0;i<total;i++)
+            {
+                parts[i] = null;
+                texts[i] = null;
+            }
+            total = 0;
+            focus = -2;
+            scrolling = false;
+            PlaceLines(0);
+            for (int i = 0; i < lines.Length; i++) lines[i].text = "";
+            lit.text = "";
+            clip.sizeDelta = new Vector2(0,68);
+            wordCount = wordIndex = 0;
+        }
 
         public void SelectSong(int index)
         {
             song = index;
-            total = 0;
-            focus = -2;
+            ClearLyrics();
             art.texture = null;
             art.enabled = false;
             if (images != null) images.Dispose();
             images = null;
-            for (int i = 0; i < lines.Length; i++) lines[i].text = "";
-            lit.text = "";
             lines[2].text = song < 0 ? "选一首，大家一起听" : "正在读取歌词…";
             if (song < 0) return;
             images = new VRCImageDownloader();
@@ -67,8 +91,7 @@ namespace NewYearEve
 
         public void Parse(string json)
         {
-            total = 0;
-            focus = -2;
+            ClearLyrics();
             lines[2].text = "纯音乐 · 暂无歌词";
             DataToken root, data, rich, list, lrc;
             if (!VRCJson.TryDeserializeFromJson(json, out root) || root.TokenType != TokenType.DataDictionary ||
@@ -121,7 +144,9 @@ namespace NewYearEve
             while (index + 1 < total && starts[index+1] <= ms) index++;
             if (focus != index)
             {
-                scroll = index == focus + 1 && focus >= 0 && Mathf.Abs(ms - lastTime) < 500 ? -82 : 0;
+                scrolling = index == focus + 1 && focus >= 0 && Mathf.Abs(ms - lastTime) < 500;
+                scrollStart = Time.time;
+                if (!scrolling) PlaceLines(0);
                 focus = index;
                 for (int i = 0; i < lines.Length; i++)
                 {
@@ -130,39 +155,33 @@ namespace NewYearEve
                 }
                 lit.text = lines[2].text;
                 clip.sizeDelta = new Vector2(0, 68);
+                wordCount = wordIndex = 0;
                 if (index >= 0) Measure(parts[index]);
             }
             lastTime = ms;
-            if (scroll != 0)
+            if (scrolling)
             {
-                scroll = Mathf.Lerp(scroll, 0, .32f);
-                if (Mathf.Abs(scroll) < .5f) scroll = 0;
+                float phase = Mathf.Clamp01((Time.time-scrollStart)/.32f);
+                PlaceLines(Mathf.SmoothStep(-98,0,phase));
+                scrolling = phase < 1;
             }
-            for (int i = 0; i < lines.Length; i++)
-                lines[i].rectTransform.anchoredPosition = new Vector2(0, (2-i)*82 + scroll);
-            clip.anchoredPosition = new Vector2(0, scroll);
             if (index < 0) return;
-            DataList words = parts[index];
             float width = 760;
-            if (words != null && words.Count > 0 && words.Count <= 256 && widths[words.Count] > 0)
+            if (wordCount > 0)
             {
-                width = 0;
-                for (int j = 0; j < words.Count; j++)
-                {
-                    DataDictionary w = words[j].DataDictionary;
-                    float start = (float)w["startMs"].Double;
-                    float end = (float)w["endMs"].Double;
-                    width = Mathf.Lerp(widths[j], widths[j+1], (ms - start) / Mathf.Max(1, end - start));
-                    if (ms < end) break;
-                }
+                // Rewind within the same line when the listener seeks backwards.
+                while (wordIndex > 0 && ms < wordEnds[wordIndex-1]) wordIndex--;
+                while (wordIndex+1 < wordCount && ms >= wordEnds[wordIndex]) wordIndex++;
+                float start = wordStarts[wordIndex];
+                width = Mathf.Lerp(widths[wordIndex], widths[wordIndex+1],
+                    (ms-start) / Mathf.Max(1, wordEnds[wordIndex]-start));
             }
-            clip.sizeDelta = new Vector2(width, 68);
+            if (clip.sizeDelta.x != width) clip.sizeDelta = new Vector2(width, 68);
         }
 
         private void Measure(DataList words)
         {
             if (words == null || words.Count == 0 || words.Count > 256) return;
-            widths[words.Count] = 0;
             string prefix = "";
             for (int j = 0; j < words.Count; j++)
             {
@@ -171,11 +190,15 @@ namespace NewYearEve
                     !item.DataDictionary.TryGetValue("startMs", TokenType.Double, out start) ||
                     !item.DataDictionary.TryGetValue("endMs", TokenType.Double, out end) ||
                     !item.DataDictionary.TryGetValue("text", TokenType.String, out value)) return;
+                wordStarts[j] = (float)start.Double;
+                wordEnds[j] = (float)end.Double;
+                if (wordEnds[j] <= wordStarts[j] || (j > 0 && wordEnds[j] < wordEnds[j-1])) return;
                 prefix += value.String;
                 measure.text = prefix;
                 widths[j+1] = measure.preferredWidth;
             }
-            if (prefix != lit.text) { widths[words.Count] = 0; return; }
+            if (prefix != lit.text || widths[words.Count] <= 0) return;
+            wordCount = words.Count;
             float scale = Mathf.Min(1, 760 / Mathf.Max(1, widths[words.Count]));
             for (int j = 1; j <= words.Count; j++) widths[j] *= scale;
         }

@@ -23,9 +23,7 @@ namespace NewYearEve
         public AudioSource speaker;
         public KtvWords words;
         public VRCUrlInputField onlineInput;
-        public VRCUrl prefix, cloudPrefix;
-        public Text sourceLabel, searchHint;
-        private bool cloudSearch;
+        public VRCUrl prefix;
         public Text title, artist, byline, clock, state, page, pauseLabel, queueLabel;
         public Text[] rows;
         public Slider seekSlider, volumeSlider;
@@ -37,6 +35,23 @@ namespace NewYearEve
         private Vector3 searchOrigin;
         private float commitAt, skipUntil, announceUntil, nextMix;
         public GameObject browse, now;
+        public Text[] tabs;
+        public RectTransform marker;
+        private float tabFrom, tabTo, tabStart;
+        private bool sliding;
+        private int displayedSecond = -1, searchPage;
+
+        private void SelectTab(int index)
+        {
+            if (!Utilities.IsValid(marker)) return;
+            for (int i=0;i<tabs.Length;i++)
+                tabs[i].color = i==index ? new Color(1f,.75f,.44f) : Color.white;
+            tabFrom = marker.anchoredPosition.x;
+            tabTo = 162 + 210 * index;
+            tabStart = Time.time;
+            sliding = startedUi && tabFrom != tabTo;
+            if (!sliding) marker.anchoredPosition = new Vector2(tabTo,390);
+        }
 
         // The front entry is always the current track. Only the owner mutates the queue.
         [UdonSynced] private int[] tracks = new int[16];
@@ -73,25 +88,11 @@ namespace NewYearEve
             Apply();
         }
 
-        private VRCUrl ActivePrefix() { return cloudSearch ? cloudPrefix : prefix; }
-
-        public void SwitchSearch()
-        {
-            if (listing) { OpenLibrary(); return; }
-            if (cloudSearch) { Picks(); return; }
-            cloudSearch = true;
-            awaiting = "";
-            first = found = 0;
-            status = "输入关键词搜索网易云";
-            OpenLibrary();
-        }
-
         public void Picks()
         {
-            cloudSearch = false;
             awaiting = "";
             status = "";
-            first = 0;
+            first = searchPage = 0;
             found = Mathf.Min(titles.Length, matches.Length);
             for (int i=0; i<found; i++)
             {
@@ -107,17 +108,21 @@ namespace NewYearEve
         public void OpenLibrary()
         {
             CancelSearchEdit();
+            if (listing) first = searchPage;
             listing = false;
-            sourceLabel.text = cloudSearch ? "网易云" : "Neko";
-            searchHint.text = cloudSearch ? "网易云搜歌 · 点击重置前缀，在末尾输入歌名或歌手 · 仅匹配到 Neko 音源的歌曲可点播" :
-                "点击重置前缀，在末尾输入歌名、歌手、拼音或编号";
             Browse();
         }
 
         public void BeginSearchEdit()
         {
-            if (listing || !browse.activeSelf) return;
-            onlineInput.SetUrl(ActivePrefix());
+            if (!browse.activeSelf) return;
+            if (listing)
+            {
+                listing = false;
+                first = searchPage;
+                Browse();
+            }
+            onlineInput.SetUrl(prefix);
             editingSearch = true;
             if (Utilities.IsValid(Networking.LocalPlayer))
                 searchOrigin = Networking.LocalPlayer.GetPosition();
@@ -143,7 +148,7 @@ namespace NewYearEve
             cancelingSearch = true;
             editingSearch = false;
             if (onlineInput.isFocused) onlineInput.DeactivateInputField();
-            onlineInput.SetUrl(ActivePrefix());
+            onlineInput.SetUrl(prefix);
             cancelingSearch = false;
         }
 
@@ -152,24 +157,25 @@ namespace NewYearEve
             if (cancelingSearch || !editingSearch) return;
             bool moved = Walking();
             editingSearch = false;
-            if (moved) { onlineInput.SetUrl(ActivePrefix()); return; }
+            if (moved) { onlineInput.SetUrl(prefix); return; }
             VRCUrl url = onlineInput.GetUrl();
-            if (VRCUrl.IsNullOrEmpty(url) || !url.Get().StartsWith(ActivePrefix().Get()))
+            if (VRCUrl.IsNullOrEmpty(url) || !url.Get().StartsWith(prefix.Get()))
             {
-                onlineInput.SetUrl(ActivePrefix());
+                onlineInput.SetUrl(prefix);
                 return;
             }
-            if (url.Get() != ActivePrefix().Get()) Search();
+            if (url.Get() != prefix.Get()) Search();
         }
 
         public void Search()
         {
-            if (!startedUi || listing || !browse.activeSelf) return;
+            if (!startedUi || !browse.activeSelf) return;
+            if (listing) OpenLibrary();
             VRCUrl url = onlineInput.GetUrl();
             string input = VRCUrl.IsNullOrEmpty(url) ? "" : url.Get();
-            if (!input.StartsWith(ActivePrefix().Get()) || input.Length <= ActivePrefix().Get().Length)
+            if (!input.StartsWith(prefix.Get()) || input.Substring(prefix.Get().Length).Trim().Length == 0)
             {
-                onlineInput.SetUrl(ActivePrefix());
+                onlineInput.SetUrl(prefix);
                 page.text = "请在网址末尾输入关键词";
                 return;
             }
@@ -178,7 +184,7 @@ namespace NewYearEve
             nextSearch = Time.time + 5.1f;
             searchTimeout = Time.time + 25;
             awaiting = input;
-            status = cloudSearch ? "正在搜索网易云…" : "正在搜索全库…";
+            status = "正在搜索全库…";
             first = found = 0;
             Refresh();
             VRCStringDownloader.LoadUrl(url, (IUdonEventReceiver)this);
@@ -195,14 +201,14 @@ namespace NewYearEve
         {
             if (result.Url.Get() != awaiting) return;
             awaiting = "";
-            status = cloudSearch && (result.ErrorCode == 503 || result.ErrorCode == 404) ? "网易云暂未接通，请切回 Neko" :
-                result.ErrorCode == 429 ? "请求频繁，请稍后再搜" : "搜索失败，请检查网址权限";
+            status = result.ErrorCode == 429 ? "请求频繁，请稍后再搜" : "搜索失败，请检查网址权限";
             Refresh();
         }
 
         public void ParseResults(string json)
         {
             found = 0;
+            searchPage = 0;
             if (!listing) first = 0;
             status = "搜索响应异常";
             DataToken data, list;
@@ -222,23 +228,30 @@ namespace NewYearEve
                         !row.TryGetValue("seconds", TokenType.Double, out length) ||
                         !row.TryGetValue("playable", TokenType.Boolean, out allowed)) continue;
                     int number = (int)id.Double;
-                    if (number < 0 || (number == 0 && !cloudSearch)) continue;
+                    if (number <= 0 || number != id.Double) continue;
                     matches[found] = number;
                     resultTitles[found] = name.String;
                     resultArtists[found] = singer.String;
                     lengths[found] = (int)length.Double;
-                    available[found] = allowed.Boolean && number > 0 && number < playUrls.Length && lengths[found] > 0;
+                    available[found] = allowed.Boolean && ValidSong(number, name.String, singer.String, lengths[found]);
                     found++;
                 }
             }
             Refresh();
         }
 
-        public void ListQueue() { CancelSearchEdit(); listing = true; sourceLabel.text = "曲库"; first = 0; Browse(); }
-        public void ShowNow() { CancelSearchEdit(); browse.SetActive(false); now.SetActive(true); }
+        public void ListQueue()
+        {
+            CancelSearchEdit();
+            if (!listing) searchPage = first;
+            listing = true;
+            first = 0;
+            Browse();
+        }
+        public void ShowNow() { CancelSearchEdit(); browse.SetActive(false); now.SetActive(true); SelectTab(0); }
         public void Previous() { first = Mathf.Max(0, first - rows.Length); Refresh(); }
         public void More() { if (first + rows.Length < (listing ? count : found)) first += rows.Length; Refresh(); }
-        private void Browse() { now.SetActive(false); browse.SetActive(true); Refresh(); }
+        private void Browse() { now.SetActive(false); browse.SetActive(true); SelectTab(listing ? 2 : 1); Refresh(); }
 
         private void Refresh()
         {
@@ -255,7 +268,7 @@ namespace NewYearEve
                 int id = listing ? tracks[k] : matches[k];
                 bool enabledRow = listing || available[k];
                 rows[i].color = enabledRow ? Color.white : Color.gray;
-                string label = !enabledRow ? (id == 0 ? "未匹配" : id >= playUrls.Length ? "需更新" : "不可播") : listing ? (k == 0 ? "播放中" : "" + k) : (Queued(id) ? "已点" : "＋ 点歌");
+                string label = !enabledRow ? (id >= playUrls.Length ? "需更新" : "不可播") : listing ? (k == 0 ? "播放中" : "" + k) : (Queued(id) ? "已点" : "＋ 点歌");
                 rows[i].text = label + "     " + (listing ? queuedTitles[k] : resultTitles[k]) + "  /  " + (listing ? queuedArtists[k] : resultArtists[k]) + "     " +
                     Stamp(listing ? durations[k] : lengths[k]) + (listing ? "     " + names[k] + " 点播" : "");
             }
@@ -274,7 +287,7 @@ namespace NewYearEve
         public void Row4() { Pick(4); }
         private void Pick(int i)
         {
-            if (listing || first + i >= found) return;
+            if (!browse.activeSelf || listing || first + i >= found) return;
             int k = first + i;
             if (!available[k]) return;
             int id = matches[k];
@@ -284,12 +297,17 @@ namespace NewYearEve
             ShowNow();
         }
 
+        private bool ValidSong(int id, string trackName, string singer, int duration)
+        {
+            return id > 0 && id < playUrls.Length && !string.IsNullOrEmpty(trackName) &&
+                trackName.Length <= 64 && trackName.Trim().Length > 0 && singer != null &&
+                singer.Length <= 48 && duration > 0 && duration <= 86400;
+        }
+
         [NetworkCallable(maxEventsPerSecond: 2)]
         public void Enqueue(int id, string trackName, string singer, int duration)
         {
-            if (!Networking.IsOwner(gameObject) || id <= 0 || id >= playUrls.Length ||
-                string.IsNullOrEmpty(trackName) || trackName.Length > 64 || singer == null || singer.Length > 48 ||
-                duration <= 0 || duration > 86400 ||
+            if (!Networking.IsOwner(gameObject) || !ValidSong(id, trackName, singer, duration) ||
                 count >= tracks.Length || Queued(id)) return;
             VRCPlayerApi caller = NetworkCalling.CallingPlayer;
             if (!Utilities.IsValid(caller)) return;
@@ -377,6 +395,7 @@ namespace NewYearEve
             if (updatingSlider || !ready || count == 0 || awaitingOwner) return;
             // Coalesce slider changes so a drag does not flood the owner.
             commitAt = Time.time + .28f;
+            displayedSecond = -1;
             clock.text = Stamp((int)(seekSlider.value * durations[0])) + "  /  " + Stamp(durations[0]);
         }
 
@@ -430,6 +449,7 @@ namespace NewYearEve
                 applied = generation;
                 appliedSeek = seekVersion;
                 commitAt = 0;
+                displayedSecond = -1;
                 ResetSkip();
                 seekSlider.interactable = false;
                 ready = false;
@@ -456,6 +476,7 @@ namespace NewYearEve
             if (appliedSeek != seekVersion)
             {
                 appliedSeek = seekVersion;
+                check = Time.time + 2;
                 if (ready) player.SetTime(Position() * .001f);
             }
             if (ready)
@@ -513,6 +534,7 @@ namespace NewYearEve
             ready = false;
             loading = false;
             message = reason;
+            displayedSecond = -1;
             commitAt = 0;
             seekSlider.interactable = false;
             deadline = Time.time + 5;
@@ -526,6 +548,12 @@ namespace NewYearEve
 
         private void Update()
         {
+            if (sliding)
+            {
+                float phase = Mathf.Clamp01((Time.time-tabStart)/.22f);
+                marker.anchoredPosition = new Vector2(Mathf.SmoothStep(tabFrom,tabTo,phase),390);
+                sliding = phase < 1;
+            }
             if (startedUi && browse.activeSelf && !listing)
             {
                 if (editingSearch && Walking()) CancelSearchEdit();
@@ -571,19 +599,24 @@ namespace NewYearEve
                 player.LoadURL(playUrls[id]);
                 return;
             }
+            if (Time.time < redraw) return;
+            redraw = Time.time + .033f;
             float t = player.GetTime();
             if (Time.time >= check && !awaitingOwner)
             {
                 check = Time.time + 2;
-                if (Mathf.Abs(t - target) > 1.2f) player.SetTime(target);
+                if (Mathf.Abs(t - target) > 1.2f)
+                {
+                    player.SetTime(target);
+                    t = target;
+                }
             }
-            if (Time.time < redraw) return;
-            redraw = Time.time + .033f;
             if (now.activeSelf) words.Tick((int)(t * 1000));
             if (commitAt > 0) return;
             ShowProgress(t / durations[0]);
-            string time = Stamp((int)t) + "  /  " + Stamp(durations[0]);
-            if (clock.text != time) clock.text = time;
+            if (displayedSecond == (int)t) return;
+            displayedSecond = (int)t;
+            clock.text = Stamp(displayedSecond) + "  /  " + Stamp(durations[0]);
         }
 
         private string Stamp(int s) { return (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60); }

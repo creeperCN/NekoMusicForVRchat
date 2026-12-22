@@ -98,15 +98,19 @@ public static class KtvCheck
             !deck.playUrls[59637].Get().EndsWith("/play/59637.mp3") || !words.details[59637].Get().EndsWith("/info/59637"))
             throw new Exception("Online search mapping failed");
         Capture(cam,"library");
-        deck.SwitchSearch();
-        if (!input.GetUrl().Get().EndsWith("/netease?q=") || deck.rows[0].transform.parent.gameObject.activeSelf)
-            throw new Exception("Cloud source reset failed");
-        deck.ParseResults(@"{""results"":[{""id"":59637,""title"":""淋一场雨"",""artist"":""LBI利比"",""seconds"":201,""playable"":true},{""id"":0,""title"":""未收录测试"",""artist"":""测试"",""seconds"":190,""playable"":true}]}");
-        if (!deck.rows[0].text.Contains("点歌") || !deck.rows[1].text.Contains("未匹配"))
-            throw new Exception("Cloud playback guard failed");
-        Capture(cam,"netease");
-        deck.SwitchSearch();
-        if (input.GetUrl().Get() != deck.prefix.Get()) throw new Exception("Neko prefix reset failed");
+        if (!deck.marker || deck.tabs.Length != 3 || deck.marker.anchoredPosition.x != 372 ||
+            words.lines[0].material.shader.name != "Suimu/Soft Lyrics" ||
+            words.lines[2].material == words.lines[0].material)
+            throw new Exception("Broken KTV tabs or lyric material");
+        const string sample = "{\"id\":5,\"title\":\"测试\",\"artist\":\"歌手\",\"seconds\":20,\"playable\":true}";
+        deck.ParseResults("{\"results\":[" + string.Join(",",new[]{ sample,sample,sample,sample,sample,
+            sample.Replace("20,", "86401,") }) + "]}");
+        deck.More();
+        deck.ListQueue();
+        deck.BeginSearchEdit();
+        if (!deck.rows[0].text.Contains("不可播") || deck.page.text != "2 / 2" ||
+            deck.marker.anchoredPosition.x != 372 || input.GetUrl().Get() != deck.prefix.Get())
+            throw new Exception("Search page restore or duration validation failed");
         deck.ShowNow();
         words.Parse("{\"data\":{\"lyrics\":\"[00:01.50]甲\\n[00:03.00]乙\"}}");
         words.Tick(3200);
@@ -126,6 +130,14 @@ public static class KtvCheck
         deck.seekSlider.value = .38f;
         deck.clock.text = "01:22  /  03:36";
         Capture(cam,"lyrics");
+        words.Tick(3500);
+        if (Mathf.Abs(words.clip.sizeDelta.x-half) > .01f) throw new Exception("Word rewind failed");
+        words.Parse("{\"data\":{\"lyricsRich\":{\"lines\":[{\"startMs\":0,\"text\":\"甲\",\"words\":[{}]}]}}}");
+        words.Tick(100);
+        if (words.clip.sizeDelta.x != 760 || words.lit.text != "甲") throw new Exception("Line fallback failed");
+        words.Parse("{}");
+        if (words.lit.text != "" || words.lines[1].text != "" || words.clip.sizeDelta.x != 0)
+            throw new Exception("Stale lyric after song change");
         Debug.Log("KTV checks passed");
     }
 

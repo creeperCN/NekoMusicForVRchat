@@ -27,7 +27,7 @@ public static class KtvBuilder
     static Sprite rounded;
     static UdonBehaviour target;
     static Color White = new Color32(246,245,240,255), Gold = new Color32(255,191,112,255),
-        Muted = new Color32(159,167,182,255), Dark = new Color32(15,19,29,255), Tile = new Color32(36,42,56,240);
+        Muted = new Color32(174,180,193,255), Dark = new Color32(15,19,29,255), Tile = new Color32(42,46,58,220);
 
     public static void Batch()
     {
@@ -94,7 +94,6 @@ public static class KtvBuilder
         // Udon cannot construct VRCUrls dynamically. All rooms share immutable
         // ID-based addresses, without storing track metadata or search results here.
         deck.prefix = new VRCUrl(Gateway + "search?q=");
-        deck.cloudPrefix = new VRCUrl(Gateway + "netease?q=");
         deck.playUrls = words.details = words.covers = new VRCUrl[0];
         var sound = new GameObject("Room speaker");
         sound.transform.SetParent(root.transform, false);
@@ -121,24 +120,27 @@ public static class KtvBuilder
         ui.gameObject.AddComponent<VRC.SDK3.Components.VRCUiShape>();
         words.ambient = Rect(ui,"Backdrop",0,0,1600,900).gameObject.AddComponent<RawImage>();
         words.ambient.raycastTarget = false;
-        // Solid dark panel: the previous Suimu/Album Atmosphere custom UI material leaked the
-        // downloaded album art full-screen in VRChat and hid the player UI.
+        // Opaque, baked gradient independent of the downloaded cover.
         words.ambient.material = null;
-        // RawImage.OnPopulateMesh draws nothing when texture is null; use a persisted tiny white
-        // texture asset so the dark color really paints an opaque solid panel over the world behind it.
-        var solid = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Ktv/BackdropWhite.png");
-        if (!solid) throw new Exception("Missing KTV BackdropWhite texture");
-        words.ambient.texture = solid;
-        words.ambient.color = new Color(0.055f, 0.065f, 0.09f, 1f);
-        Label(ui,"岁暮音乐   /   KTV",-448,451,430,58,39,Gold,TextAnchor.MiddleLeft);
-        Button(ui,"正在播放","ShowNow",162,449,192);
-        Button(ui,"全库搜索","OpenLibrary",372,449,192,true);
+        words.ambient.texture = Backdrop();
+        words.ambient.color = Color.white;
+        for(int i=0;i<5;i++)
+            Panel(ui,"Wave "+i,-648+i*11,450,6,new[]{15,33,48,26,18}[i],Gold);
+        Label(ui,"岁暮音乐   /   KTV",-378,451,430,58,38,White,TextAnchor.MiddleLeft);
+        var playing = Button(ui,"正在播放","ShowNow",162,449,192);
+        var library = Button(ui,"全库搜索","OpenLibrary",372,449,192);
         deck.queueLabel = Button(ui,"已点  0","ListQueue",582,449,192);
+        deck.tabs = new[] { playing, library, deck.queueLabel };
+        Panel(ui,"Rule",0,390,1304,2,new Color(1,1,1,.09f));
+        deck.marker = Panel(ui,"Selected",162,390,84,5,Gold).rectTransform;
         var now = Rect(ui,"Now",0,48,1360,630);
         deck.now = now.gameObject;
-        var album = Panel(now,"Record",-437,85,412,412,Tile);
+        Panel(now,"Shadow",-437,76,424,424,new Color(0,0,0,.35f));
+        var album = Panel(now,"Record",-437,85,412,412,new Color32(49,39,43,255));
         album.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-        Label(album.transform,"岁  暮\n\nM U S I C",0,0,390,280,47,Gold);
+        for(int i=0;i<31;i++)
+            Panel(album.transform,"Groove "+i,(i-15)*10,35,5,14+Mathf.Abs(Mathf.Cos(i*.73f))*116*Mathf.Sin(i*Mathf.PI/30),Gold);
+        Label(album.transform,"岁  暮    /    M U S I C",0,-91,390,56,23,White);
         words.art = Rect(album.transform,"Cover",0,0,412,412).gameObject.AddComponent<RawImage>();
         words.art.raycastTarget = false;
         words.art.enabled = false;
@@ -147,12 +149,15 @@ public static class KtvBuilder
         deck.byline = Label(now,"等待点歌",-437,-294,442,44,26,Gold);
 
         var region = Rect(now,"Verse",-122,0,0,0);
+        var near = SoftText("Near",.9f);
+        var far = SoftText("Far",1.48f);
         words.lines = new Text[5];
         for (int i=0;i<5;i++)
         {
             int d = Math.Abs(i-2);
-            var line = Left(region,"Line " + i,(2-i)*82,d == 0 ? 46 : 36,
-                d == 2 ? new Color32(69,76,91,255) : d == 1 ? Muted : new Color32(106,112,129,255));
+            var line = Left(region,"Line " + i,(2-i)*98,d == 0 ? 46 : 38,
+                d == 2 ? new Color32(175,180,193,82) : d == 1 ? new Color32(195,200,212,164) : new Color32(143,146,156,255));
+            if(d>0) line.material = d==1 ? near : far;
             words.lines[i] = line;
         }
         words.clip = Rect(region,"Sweep",0,0,0,68);
@@ -183,7 +188,7 @@ public static class KtvBuilder
         UnityEventTools.AddStringPersistentListener(deck.onlineInput.onEndEdit,target.SendCustomEvent,"EndSearchEdit");
         Button(browser,"搜索","Search",551,286,201,true);
         Button(browser,"精选","Picks",-576,-302,146);
-        deck.searchHint = Label(browser,"点击重置前缀，在末尾输入歌名、歌手、拼音或编号",-113,224,1050,38,23,Muted,TextAnchor.MiddleLeft);
+        Label(browser,"点击重置前缀，在末尾输入歌名、歌手、拼音或编号",-113,224,1050,38,23,Muted,TextAnchor.MiddleLeft);
         deck.rows = new Text[5];
         for (int i=0;i<5;i++)
         {
@@ -193,8 +198,7 @@ public static class KtvBuilder
         }
         Button(browser,"上一页","Previous",-364,-302,210);
         deck.page = Label(browser,"",0,-302,480,54,28,Muted);
-        Button(browser,"下一页","More",356,-302,194);
-        deck.sourceLabel = Button(browser,"Neko","SwitchSearch",561,-302,178,true);
+        Button(browser,"下一页","More",364,-302,210);
         deck.browse.SetActive(false);
         deck.now.SetActive(true);
 
@@ -215,7 +219,8 @@ public static class KtvBuilder
         // 900/1050-scaled Content wrapper centred on the 1600x900 canvas (no stretched fonts).
         var content = Rect(ui,"Content",0,0,1440,1050);
         content.localScale = new Vector3(900f/1050f,900f/1050f,1f);
-        for(int i=ui.childCount-1;i>=0;i--){ var ch=ui.GetChild(i); if(ch==content||ch.name=="Backdrop") continue; ch.SetParent(content,false); }
+        foreach(var ch in ui.Cast<Transform>().ToArray())
+            if(ch!=content && ch.name!="Backdrop") ch.SetParent(content,false);
         // VRC Ui Shape requirement: the Canvas and all its children must NOT be on the UI layer.
         // The UI layer makes the canvas render but prevents VRChat's pointer from clicking buttons.
         foreach(var t in ui.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 0;
@@ -252,6 +257,40 @@ public static class KtvBuilder
     }
 
     // Generate the nine-sliced UI corner in Unity so a separate art pack is unnecessary.
+    static Material SoftText(string name,float radius)
+    {
+        string path = "Assets/Ktv/Lyric"+name+".mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if(!m) {
+            m = new Material(Shader.Find("Suimu/Soft Lyrics"));
+            AssetDatabase.CreateAsset(m,path);
+        }
+        m.SetFloat("_Radius",radius);
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    static Texture2D Backdrop()
+    {
+        const string path = "Assets/Ktv/Dusk.asset";
+        var t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        if(!t) {
+            t = new Texture2D(128,72,TextureFormat.RGBA32,false);
+            AssetDatabase.CreateAsset(t,path);
+        }
+        for(int y=0;y<72;y++) for(int x=0;x<128;x++) {
+            var p = new Vector2(x,y);
+            float warm = Mathf.Exp(-(p-new Vector2(34,62)).sqrMagnitude/1150f);
+            float cool = Mathf.Exp(-(p-new Vector2(103,33)).sqrMagnitude/1600f);
+            t.SetPixel(x,y,new Color(.035f+.17f*warm+.02f*cool,.045f+.083f*warm+.055f*cool,.063f+.07f*warm+.09f*cool));
+        }
+        t.wrapMode = TextureWrapMode.Clamp;
+        t.Apply();
+        EditorUtility.SetDirty(t);
+        AssetDatabase.SaveAssets();
+        return t;
+    }
+
     static Sprite CornerSprite()
     {
         const string path = "Assets/Ktv/Corner.png";
@@ -326,11 +365,11 @@ public static class KtvBuilder
     {
         var hit = Panel(parent,action,x,y,width+30,44,Color.clear);
         hit.raycastTarget = true;
-        var rail = Panel(hit.transform,"Rail",0,0,width,9,Muted);
+        var rail = Panel(hit.transform,"Rail",0,0,width,7,new Color32(70,83,96,255));
         rail.sprite = null;
         var fill = Panel(rail.transform,"Fill",0,0,0,0,Gold);
         fill.sprite = null;
-        var knob = Panel(rail.transform,"Handle",0,0,28,19,Gold);
+        var knob = Panel(rail.transform,"Handle",0,0,22,22,White);
         var bar = hit.gameObject.AddComponent<Slider>();
         bar.navigation = new Navigation { mode = Navigation.Mode.None };
         bar.fillRect = fill.rectTransform;
@@ -347,6 +386,14 @@ public static class KtvBuilder
         bg.raycastTarget = true;
         var btn = bg.gameObject.AddComponent<Button>();
         btn.targetGraphic = bg;
+        var colors = btn.colors;
+        colors.normalColor = new Color(.8f,.8f,.8f,1);
+        colors.highlightedColor = Color.white;
+        colors.selectedColor = colors.normalColor;
+        colors.pressedColor = new Color(.68f,.55f,.43f,1);
+        colors.fadeDuration = .11f;
+        btn.colors = colors;
+        btn.navigation = new Navigation { mode = Navigation.Mode.None };
         UnityEventTools.AddStringPersistentListener(btn.onClick,target.SendCustomEvent,action);
         return Label(bg.transform,text,0,0,width-44,60,31,accent ? Dark : White);
     }
