@@ -26,6 +26,133 @@ namespace NewYearEve
         public VRCUrl prefix;
         public Text title, artist, byline, clock, state, page, pauseLabel, queueLabel;
         public Text[] rows;
+        public Text brand, languageLabel, searchPlaceholder, searchHint, searchLabel, picksLabel, prevLabel, nextLabel, retryLabel;
+        // Local UI only. Zero follows the client, 1..6 are manual choices.
+        private int preference, locale;
+        private string clientLanguage = "zh-CN";
+        private string[] languageNames = { "简体中文", "繁體中文", "English", "日本語", "Español", "한국어" };
+
+        public override void OnLanguageChanged(string language)
+        {
+            clientLanguage = language;
+            if (preference == 0) RenderLanguage();
+        }
+
+        public void CycleLanguage()
+        {
+            preference = (preference + 1) % (languageNames.Length + 1);
+            RenderLanguage();
+        }
+
+        private int ClientLocale()
+        {
+            if (string.IsNullOrEmpty(clientLanguage)) return 0;
+            string code = clientLanguage.ToLowerInvariant().Replace("_","-");
+            if (code.StartsWith("zh-hk") || code.StartsWith("zh-tw") || code.StartsWith("zh-hant") || code.StartsWith("zh-mo")) return 1;
+            if (code.StartsWith("zh")) return 0;
+            if (code.StartsWith("ja")) return 3;
+            if (code.StartsWith("es")) return 4;
+            if (code.StartsWith("ko")) return 5;
+            return 2;
+        }
+
+        private void RenderLanguage()
+        {
+            locale = preference == 0 ? ClientLocale() : preference-1;
+            if (!Utilities.IsValid(languageLabel)) return;
+            languageLabel.text = (preference == 0 ? "Auto · " : "") + languageNames[locale];
+            brand.text = T("岁暮音乐") + "   /   KTV";
+            tabs[0].text = T("正在播放");
+            tabs[1].text = T("全库搜索");
+            searchLabel.text = T("搜索");
+            picksLabel.text = T("精选");
+            prevLabel.text = T("上一页");
+            nextLabel.text = T("下一页");
+            retryLabel.text = T("重试");
+            searchHint.text = T("点击重置前缀，在末尾输入歌名、歌手、拼音或编号");
+            searchPlaceholder.text = T("保留前缀，在末尾输入歌名、歌手或拼音");
+            volumeLabel.text = T("音量") + " " + Mathf.RoundToInt(volumeSlider.value * 100) + "%";
+            immersionLabel.text = T(immersive ? "沉浸声 开" : "沉浸声 关");
+            skipLabel.text = T(skipUntil > Time.time ? (count > 1 ? "确认切歌" : "确认结束") : "切歌");
+            words.SetMessages(T("选一首，大家一起听"), T("正在读取歌词…"), T("歌词暂不可用"), T("纯音乐 · 暂无歌词"));
+            Refresh();
+            RenderTrack();
+        }
+
+        private string Localized(string traditional, string english, string japanese, string spanish, string korean)
+        {
+            if (locale == 1) return traditional;
+            if (locale == 3) return japanese;
+            if (locale == 4) return spanish;
+            if (locale == 5) return korean;
+            return english;
+        }
+
+        private string T(string key)
+        {
+            if (locale == 0) return key;
+            switch (key)
+            {
+                case "岁暮音乐": return Localized("歲暮音樂", "Suimu Music", "歳暮音楽", "Suimu Music", "수이무 뮤직");
+                case "正在播放": return Localized("正在播放", "Now playing", "再生中", "En curso", "재생 중");
+                case "全库搜索": return Localized("全庫搜尋", "Search", "曲を探す", "Buscar", "곡 찾기");
+                case "已点": return Localized("已點", "Queue", "予約", "Cola", "예약");
+                case "搜索": return Localized("搜尋", "Search", "検索", "Buscar", "검색");
+                case "精选": return Localized("精選", "Picks", "おすすめ", "Selección", "추천");
+                case "上一页": return Localized("上一頁", "Previous", "前へ", "Anterior", "이전");
+                case "下一页": return Localized("下一頁", "Next", "次へ", "Siguiente", "다음");
+                case "重试": return Localized("重試", "Retry", "再試行", "Reintentar", "재시도");
+                case "点击重置前缀，在末尾输入歌名、歌手、拼音或编号": return Localized("點擊重設前綴，在末尾輸入歌名、歌手、拼音或編號", "Click to reset the prefix. Add a title, artist, pinyin or ID at the end.", "クリックで初期化。末尾に曲名 / 歌手 / ピンイン / 番号を入力", "Haz clic para restaurar el prefijo. Añade título, artista, pinyin o ID al final.", "클릭하면 주소가 초기화됩니다. 끝에 곡명, 가수, 병음 또는 번호를 입력하세요.");
+                case "保留前缀，在末尾输入歌名、歌手或拼音": return Localized("保留前綴，在末尾輸入歌名、歌手或拼音", "Keep the prefix and type your search at the end", "先頭のURLを残して末尾に入力", "Conserva el prefijo y escribe al final", "주소를 유지하고 끝에 검색어를 입력하세요");
+                case "请使用 KTV 构建工具生成播放地址": return Localized("請使用 KTV 建置工具產生播放網址", "Generate playback URLs with the KTV builder", "KTV ビルダーで再生 URL を生成してください", "Genera las URL con el constructor de KTV", "KTV 빌더에서 재생 주소를 생성하세요");
+                case "请在网址末尾输入关键词": return Localized("請在網址末尾輸入關鍵字", "Type at the end of the URL", "URL の末尾に入力してください", "Escribe al final de la URL", "주소 끝에 검색어를 입력하세요");
+                case "请稍后再搜": return Localized("請稍後再搜尋", "Wait before searching again", "少し待ってから検索してください", "Espera antes de buscar", "잠시 후 검색하세요");
+                case "正在搜索全库…": return Localized("正在搜尋全庫…", "Searching…", "検索中…", "Buscando…", "검색 중…");
+                case "请求频繁，请稍后再搜": return Localized("請求過於頻繁，請稍後再試", "Too many requests. Try later.", "しばらくしてから再検索してください", "Demasiadas solicitudes. Espera.", "요청이 많습니다. 잠시 후 다시 시도하세요");
+                case "搜索失败，请检查网址权限": return Localized("搜尋失敗，請檢查網址權限", "Search failed. Check URL access.", "検索失敗。URL の許可を確認", "Error. Revisa los permisos de URL.", "검색 실패. URL 권한을 확인하세요");
+                case "搜索响应异常": return Localized("搜尋回應異常", "Invalid search response", "検索結果を読み込めません", "Respuesta no válida", "잘못된 검색 응답");
+                case "没有匹配的歌曲": return Localized("沒有符合的歌曲", "No songs found", "曲が見つかりません", "Sin resultados", "검색 결과가 없습니다");
+                case "队列为空": return Localized("佇列為空", "Queue is empty", "予約はありません", "Cola vacía", "예약곡이 없습니다");
+                case "需更新": return Localized("需更新", "Update required", "更新が必要", "Actualizar", "업데이트 필요");
+                case "不可播": return Localized("無法播放", "Unavailable", "再生不可", "No disponible", "재생 불가");
+                case "播放中": return Localized("播放中", "Playing", "再生中", "En curso", "재생 중");
+                case "已加入": return Localized("已加入", "Queued", "予約済み", "En cola", "예약됨");
+                case "＋ 点歌": return Localized("＋ 點歌", "+ Add", "＋ 予約", "+ Añadir", "＋ 예약");
+                case "{0} 点播": return Localized("{0} 點播", "Requested by {0}", "リクエスト：{0}", "Pedido por {0}", "신청자 {0}");
+                case "这首歌已经在队列中": return Localized("這首歌已在佇列中", "Already in the queue", "この曲は予約済みです", "Ya está en la cola", "이미 예약된 곡입니다");
+                case "队列已满": return Localized("佇列已滿", "Queue is full", "予約がいっぱいです", "Cola llena", "예약 목록이 가득 찼습니다");
+                case "确认切歌": return Localized("確認切歌", "Skip song?", "次の曲へ？", "¿Saltar?", "넘길까요?");
+                case "确认结束": return Localized("確認結束", "End song?", "終了する？", "¿Terminar?", "종료할까요?");
+                case "切歌": return Localized("切歌", "Skip", "次の曲", "Saltar", "곡 넘기기");
+                case "音量": return Localized("音量", "Vol.", "音量", "Vol.", "음량");
+                case "沉浸声 开": return Localized("沉浸聲 開", "Stereo on", "立体音 ON", "Estéreo sí", "입체음 켜짐");
+                case "沉浸声 关": return Localized("沉浸聲 關", "Stereo off", "立体音 OFF", "Estéreo no", "입체음 꺼짐");
+                case "继续": return Localized("繼續", "Resume", "再開", "Reanudar", "계속");
+                case "暂停": return Localized("暫停", "Pause", "一時停止", "Pausa", "일시 정지");
+                case "二楼  /  KTV": return Localized("二樓  /  KTV", "2F  /  KTV", "2階  /  KTV", "Piso 2  /  KTV", "2층  /  KTV");
+                case "等待点歌": return Localized("等待點歌", "Waiting for requests", "リクエスト受付中", "Esperando pedidos", "신청 대기 중");
+                case "从曲库选择第一首歌": return Localized("從曲庫選擇第一首歌", "Choose a song to start", "曲を選んでください", "Elige una canción para empezar", "첫 곡을 선택하세요");
+                case "正在切换": return Localized("正在切換", "Up now", "切り替え中", "Ahora suena", "곡 전환 중");
+                case "下一首": return Localized("下一首", "Up next", "次の曲", "A continuación", "다음 곡");
+                case "队列中暂无下一首": return Localized("佇列中暫無下一首", "No songs up next", "次の予約はありません", "No hay más canciones", "다음 예약곡이 없습니다");
+                case "无法播放": return Localized("無法播放", "Playback failed", "再生できません", "Error de reproducción", "재생 실패");
+                case "检查网址权限或重试": return Localized("檢查網址權限或重試", "Check URL access or retry", "URL の許可を確認して再試行", "Revisa los permisos de URL o reintenta", "URL 권한 확인 또는 재시도");
+                case "载入中…": return Localized("載入中…", "Loading…", "読み込み中…", "Cargando…", "불러오는 중…");
+                case "载入超时": return Localized("載入逾時", "Loading timed out", "読み込みがタイムアウトしました", "Tiempo de espera agotado", "로딩 시간 초과");
+                case "搜索超时，请重试": return Localized("搜尋逾時，請重試", "Search timed out. Retry.", "検索タイムアウト。再試行してください", "Se agotó el tiempo. Reintenta.", "검색 시간 초과. 다시 시도하세요");
+                case "选一首，大家一起听": return Localized("選一首，大家一起聽", "Pick a song to share", "みんなで聴く曲を選ぼう", "Elige una canción para todos", "함께 들을 곡을 선택하세요");
+                case "正在读取歌词…": return Localized("正在讀取歌詞…", "Loading lyrics…", "歌詞を読み込み中…", "Cargando letra…", "가사 불러오는 중…");
+                case "歌词暂不可用": return Localized("歌詞暫時無法使用", "Lyrics unavailable", "歌詞を取得できません", "Letra no disponible", "가사를 불러올 수 없습니다");
+                case "纯音乐 · 暂无歌词": return Localized("純音樂 · 暫無歌詞", "Instrumental · No lyrics", "インスト曲 / 歌詞なし", "Instrumental · Sin letra", "연주곡 · 가사 없음");
+                default: return key;
+            }
+        }
+
+        private string RequestedBy(string user)
+        {
+            return T("{0} 点播").Replace("{0}",user);
+        }
+
         public Slider seekSlider, volumeSlider;
         public Text volumeLabel, immersionLabel, skipLabel;
         [UdonSynced] private int seekVersion;
@@ -71,6 +198,8 @@ namespace NewYearEve
 
         private void Start()
         {
+            clientLanguage = VRCPlayerApi.GetCurrentLanguage();
+            RenderLanguage();
             for (int i = 0; i < names.Length; i++)
             {
                 if (names[i] == null) names[i] = "";
@@ -79,7 +208,7 @@ namespace NewYearEve
             }
             if (playUrls == null || playUrls.Length == 0)
             {
-                state.text = "请使用 KTV 构建工具生成播放地址";
+                state.text = T("请使用 KTV 构建工具生成播放地址");
                 return;
             }
             startedUi = true;
@@ -176,11 +305,11 @@ namespace NewYearEve
             if (!input.StartsWith(prefix.Get()) || input.Substring(prefix.Get().Length).Trim().Length == 0)
             {
                 onlineInput.SetUrl(prefix);
-                page.text = "请在网址末尾输入关键词";
+                page.text = T("请在网址末尾输入关键词");
                 return;
             }
             if (awaiting == input) return;
-            if (Time.time < nextSearch) { page.text = "请稍后再搜"; return; }
+            if (Time.time < nextSearch) { page.text = T("请稍后再搜"); return; }
             nextSearch = Time.time + 5.1f;
             searchTimeout = Time.time + 25;
             awaiting = input;
@@ -257,8 +386,8 @@ namespace NewYearEve
         {
             int n = listing ? count : found;
             if (first >= n) first = 0;
-            queueLabel.text = "已点  " + count;
-            page.text = n == 0 ? (listing ? "队列为空" : status) :
+            queueLabel.text = T("已点") + "  " + count;
+            page.text = n == 0 ? T(listing ? "队列为空" : status) :
                 (first / rows.Length + 1) + " / " + ((n + rows.Length - 1) / rows.Length);
             for (int i = 0; i < rows.Length; i++)
             {
@@ -268,9 +397,9 @@ namespace NewYearEve
                 int id = listing ? tracks[k] : matches[k];
                 bool enabledRow = listing || available[k];
                 rows[i].color = enabledRow ? Color.white : Color.gray;
-                string label = !enabledRow ? (id >= playUrls.Length ? "需更新" : "不可播") : listing ? (k == 0 ? "播放中" : "" + k) : (Queued(id) ? "已点" : "＋ 点歌");
+                string label = !enabledRow ? T(id >= playUrls.Length ? "需更新" : "不可播") : listing ? (k == 0 ? T("播放中") : "" + k) : T(Queued(id) ? "已加入" : "＋ 点歌");
                 rows[i].text = label + "     " + (listing ? queuedTitles[k] : resultTitles[k]) + "  /  " + (listing ? queuedArtists[k] : resultArtists[k]) + "     " +
-                    Stamp(listing ? durations[k] : lengths[k]) + (listing ? "     " + names[k] + " 点播" : "");
+                    Stamp(listing ? durations[k] : lengths[k]) + (listing ? "     " + RequestedBy(names[k]) : "");
             }
         }
 
@@ -291,8 +420,8 @@ namespace NewYearEve
             int k = first + i;
             if (!available[k]) return;
             int id = matches[k];
-            if (Queued(id)) { state.text = "这首歌已经在队列中"; return; }
-            if (count >= tracks.Length) { state.text = "队列已满"; return; }
+            if (Queued(id)) { state.text = T("这首歌已经在队列中"); return; }
+            if (count >= tracks.Length) { state.text = T("队列已满"); return; }
             SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(Enqueue), id, resultTitles[k], resultArtists[k], lengths[k]);
             ShowNow();
         }
@@ -343,7 +472,7 @@ namespace NewYearEve
             if (Time.time >= skipUntil)
             {
                 skipUntil = Time.time + 3;
-                skipLabel.text = count > 1 ? "确认切歌" : "确认结束";
+                skipLabel.text = T(count > 1 ? "确认切歌" : "确认结束");
                 return;
             }
             ResetSkip();
@@ -353,19 +482,19 @@ namespace NewYearEve
         private void ResetSkip()
         {
             skipUntil = 0;
-            skipLabel.text = "切歌";
+            skipLabel.text = T("切歌");
         }
 
         public void AdjustVolume()
         {
-            volumeLabel.text = "音量 " + Mathf.RoundToInt(volumeSlider.value * 100) + "%";
+            volumeLabel.text = T("音量") + " " + Mathf.RoundToInt(volumeSlider.value * 100) + "%";
             Mix();
         }
 
         public void ToggleImmersion()
         {
             immersive = !immersive;
-            immersionLabel.text = immersive ? "沉浸声 开" : "沉浸声 关";
+            immersionLabel.text = T(immersive ? "沉浸声 开" : "沉浸声 关");
             speaker.spatialBlend = immersive ? 0f : 1f;
             Mix();
         }
@@ -442,7 +571,6 @@ namespace NewYearEve
         private void Apply()
         {
             Refresh();
-            pauseLabel.text = paused ? "继续" : "暂停";
             if (generation != applied)
             {
                 announceUntil = applied >= 0 && count > 0 ? Time.time + 4 : 0;
@@ -459,19 +587,8 @@ namespace NewYearEve
                 ShowProgress(0);
                 words.SelectSong(count == 0 ? -1 : tracks[0]);
             }
-            if (count == 0)
-            {
-                title.text = "岁暮音乐";
-                artist.text = "二楼  /  KTV";
-                byline.text = "等待点歌";
-                state.text = "从曲库选择第一首歌";
-                clock.text = "";
-                return;
-            }
-            title.text = queuedTitles[0];
-            artist.text = queuedArtists[0];
-            byline.text = names[0] + "  点播";
-            ShowQueueStatus();
+            RenderTrack();
+            if (count == 0) return;
             seekSlider.interactable = ready && !awaitingOwner;
             if (appliedSeek != seekVersion)
             {
@@ -486,14 +603,39 @@ namespace NewYearEve
             }
         }
 
-        private void ShowQueueStatus()
+        private void RenderTrack()
         {
-            if (Time.time < announceUntil)
+            pauseLabel.text = T(paused ? "继续" : "暂停");
+            if (count == 0)
             {
-                state.text = "正在切换    " + queuedTitles[0] + "  ·  " + names[0] + " 点播";
+                title.text = T("岁暮音乐");
+                artist.text = T("二楼  /  KTV");
+                byline.text = T("等待点歌");
+                state.text = T("从曲库选择第一首歌");
+                clock.text = "";
                 return;
             }
-            state.text = count > 1 ? "下一首    " + queuedTitles[1] + "  ·  " + names[1] : "队列中暂无下一首";
+            title.text = queuedTitles[0];
+            artist.text = queuedArtists[0];
+            byline.text = RequestedBy(names[0]);
+            if (!ready) clock.text = message == "" ? T("载入中…") : "";
+            ShowQueueStatus();
+        }
+
+        private void ShowQueueStatus()
+        {
+            if (message != "")
+            {
+                state.text = (message == "载入超时" ? T(message) : T("无法播放") + "  " + message)
+                    + "  ·  " + T("检查网址权限或重试");
+                return;
+            }
+            if (Time.time < announceUntil)
+            {
+                state.text = T("正在切换") + "    " + queuedTitles[0] + "  ·  " + RequestedBy(names[0]);
+                return;
+            }
+            state.text = count > 1 ? T("下一首") + "    " + queuedTitles[1] + "  ·  " + names[1] : T("队列中暂无下一首");
         }
 
         public override void OnVideoReady()
@@ -526,7 +668,7 @@ namespace NewYearEve
 
         public override void OnVideoError(VideoError error)
         {
-            if (loading || ready) Fail("无法播放  " + error);
+            if (loading || ready) Fail(error.ToString());
         }
 
         private void Fail(string reason)
@@ -534,6 +676,7 @@ namespace NewYearEve
             ready = false;
             loading = false;
             message = reason;
+            RenderTrack();
             displayedSecond = -1;
             commitAt = 0;
             seekSlider.interactable = false;
@@ -584,13 +727,11 @@ namespace NewYearEve
             if (Networking.IsOwner(gameObject) && !paused && target >= durations[0]) { Advance(); return; }
             if (message != "")
             {
-                state.text = message + "  ·  检查网址权限或重试";
                 if (Networking.IsOwner(gameObject) && !paused && Time.time >= deadline) Advance();
                 return;
             }
             if (!ready)
             {
-                clock.text = "载入中…";
                 if (loading) { if (Time.time > deadline) Fail("载入超时"); return; }
                 if (Time.time < nextLoad) return;
                 loading = true;

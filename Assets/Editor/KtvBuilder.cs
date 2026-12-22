@@ -126,7 +126,8 @@ public static class KtvBuilder
         words.ambient.color = Color.white;
         for(int i=0;i<5;i++)
             Panel(ui,"Wave "+i,-648+i*11,450,6,new[]{15,33,48,26,18}[i],Gold);
-        Label(ui,"岁暮音乐   /   KTV",-378,451,430,58,38,White,TextAnchor.MiddleLeft);
+        deck.brand = Label(ui,"岁暮音乐   /   KTV",-410,451,368,58,38,White,TextAnchor.MiddleLeft);
+        deck.languageLabel = Button(ui,"自动","CycleLanguage",-76,449,244);
         var playing = Button(ui,"正在播放","ShowNow",162,449,192);
         var library = Button(ui,"全库搜索","OpenLibrary",372,449,192);
         deck.queueLabel = Button(ui,"已点  0","ListQueue",582,449,192);
@@ -140,7 +141,7 @@ public static class KtvBuilder
         album.gameObject.AddComponent<Mask>().showMaskGraphic = true;
         for(int i=0;i<31;i++)
             Panel(album.transform,"Groove "+i,(i-15)*10,35,5,14+Mathf.Abs(Mathf.Cos(i*.73f))*116*Mathf.Sin(i*Mathf.PI/30),Gold);
-        Label(album.transform,"岁  暮    /    M U S I C",0,-91,390,56,23,White);
+        Label(album.transform,"S U I M U    /    M U S I C",0,-91,390,56,23,White);
         words.art = Rect(album.transform,"Cover",0,0,412,412).gameObject.AddComponent<RawImage>();
         words.art.raycastTarget = false;
         words.art.enabled = false;
@@ -179,16 +180,17 @@ public static class KtvBuilder
         deck.onlineInput.lineType = VRC.SDK3.Components.VRCUrlInputField.LineType.SingleLine;
         deck.onlineInput.contentType = VRC.SDK3.Components.VRCUrlInputField.ContentType.Standard;
         deck.onlineInput.textComponent = Label(input.transform,"",0,0,1010,68,25,White,TextAnchor.MiddleLeft);
-        deck.onlineInput.placeholder = Label(input.transform,"保留前缀，在末尾输入歌名、歌手或拼音",0,0,1010,68,31,Muted,TextAnchor.MiddleLeft);
+        deck.searchPlaceholder = Label(input.transform,"保留前缀，在末尾输入歌名、歌手或拼音",0,0,1010,68,31,Muted,TextAnchor.MiddleLeft);
+        deck.onlineInput.placeholder = deck.searchPlaceholder;
         deck.onlineInput.navigation = new Navigation { mode = Navigation.Mode.None };
         var trigger = input.gameObject.AddComponent<EventTrigger>();
         var click = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
         UnityEventTools.AddStringPersistentListener(click.callback,target.SendCustomEvent,"BeginSearchEdit");
         trigger.triggers.Add(click);
         UnityEventTools.AddStringPersistentListener(deck.onlineInput.onEndEdit,target.SendCustomEvent,"EndSearchEdit");
-        Button(browser,"搜索","Search",551,286,201,true);
-        Button(browser,"精选","Picks",-576,-302,146);
-        Label(browser,"点击重置前缀，在末尾输入歌名、歌手、拼音或编号",-113,224,1050,38,23,Muted,TextAnchor.MiddleLeft);
+        deck.searchLabel = Button(browser,"搜索","Search",551,286,201,true);
+        deck.picksLabel = Button(browser,"精选","Picks",-576,-302,146);
+        deck.searchHint = Label(browser,"点击重置前缀，在末尾输入歌名、歌手、拼音或编号",-113,224,1050,38,23,Muted,TextAnchor.MiddleLeft);
         deck.rows = new Text[5];
         for (int i=0;i<5;i++)
         {
@@ -196,9 +198,9 @@ public static class KtvBuilder
             row.alignment = TextAnchor.MiddleLeft;
             deck.rows[i] = row;
         }
-        Button(browser,"上一页","Previous",-364,-302,210);
+        deck.prevLabel = Button(browser,"上一页","Previous",-364,-302,210);
         deck.page = Label(browser,"",0,-302,480,54,28,Muted);
-        Button(browser,"下一页","More",364,-302,210);
+        deck.nextLabel = Button(browser,"下一页","More",364,-302,210);
         deck.browse.SetActive(false);
         deck.now.SetActive(true);
 
@@ -211,7 +213,7 @@ public static class KtvBuilder
         deck.immersionLabel = Button(ui,"沉浸声 关","ToggleImmersion",-151,-416,208);
         deck.pauseLabel = Button(ui,"暂停","Toggle",80,-416,208,true);
         deck.skipLabel = Button(ui,"切歌","Skip",316,-416,208);
-        Button(ui,"重试","Retry",550,-416,200);
+        deck.retryLabel = Button(ui,"重试","Retry",550,-416,200);
         Label(ui,"本程序接入 Neko歌姬计划 API，API 技术来源：Neko歌姬计划   ·   使用 MiSans 字体",0,-470,1370,30,18,Muted);
         Label(ui,"https://github.com/FantasyNetworkCN/NekoMusicDocs      ·      https://github.com/creeperCN/NekoMusicForVRchat",0,-498,1370,28,18,Muted);
 

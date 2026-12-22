@@ -98,6 +98,29 @@ public static class KtvCheck
             !deck.playUrls[59637].Get().EndsWith("/play/59637.mp3") || !words.details[59637].Get().EndsWith("/info/59637"))
             throw new Exception("Online search mapping failed");
         Capture(cam,"library");
+        var languageButton = deck.languageLabel.GetComponentInParent<UnityEngine.UI.Button>();
+        if (!languageButton || languageButton.onClick.GetPersistentTarget(0) != backing)
+            throw new Exception("Language button missing");
+        string[] codes = { "zh-CN", "zh-HK", "en-US", "ja", "es-ES", "ko" };
+        string[] labels = { "搜索", "搜尋", "Search", "検索", "Buscar", "검색" };
+        for (int i=0;i<codes.Length;i++)
+        {
+            deck.OnLanguageChanged(codes[i]);
+            if (deck.searchLabel.text != labels[i] || !deck.rows[0].text.Contains("淋一场雨") ||
+                input.GetUrl().Get() != deck.prefix.Get()) throw new Exception("Locale failed: "+codes[i]);
+            if (i>=2) Capture(cam,"library-"+codes[i]);
+        }
+        deck.CycleLanguage();
+        deck.OnLanguageChanged("ja");
+        if (deck.searchLabel.text != "搜索") throw new Exception("Manual override lost");
+        for(int i=1;i<codes.Length;i++)
+        {
+            deck.CycleLanguage();
+            if(deck.searchLabel.text != labels[i]) throw new Exception("Manual locale failed: "+codes[i]);
+        }
+        deck.CycleLanguage();
+        if(deck.searchLabel.text!="検索") throw new Exception("Auto language not restored");
+        deck.OnLanguageChanged("zh-CN");
         if (!deck.marker || deck.tabs.Length != 3 || deck.marker.anchoredPosition.x != 372 ||
             words.lines[0].material.shader.name != "Suimu/Soft Lyrics" ||
             words.lines[2].material == words.lines[0].material)
@@ -130,6 +153,11 @@ public static class KtvCheck
         deck.seekSlider.value = .38f;
         deck.clock.text = "01:22  /  03:36";
         Capture(cam,"lyrics");
+        float beforeSwitch = words.clip.sizeDelta.x;
+        deck.OnLanguageChanged("es");
+        if (words.clip.sizeDelta.x != beforeSwitch || words.lit.text != "我们一起等新年")
+            throw new Exception("Language change disturbed active lyrics");
+        deck.OnLanguageChanged("zh-CN");
         words.Tick(3500);
         if (Mathf.Abs(words.clip.sizeDelta.x-half) > .01f) throw new Exception("Word rewind failed");
         words.Parse("{\"data\":{\"lyricsRich\":{\"lines\":[{\"startMs\":0,\"text\":\"甲\",\"words\":[{}]}]}}}");

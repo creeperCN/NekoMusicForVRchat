@@ -28,6 +28,23 @@ namespace NewYearEve
         private int wordCount, wordIndex;
         private float scrollStart;
         private bool scrolling;
+        private int hint;
+        private string[] messages = { "选一首，大家一起听", "正在读取歌词…", "歌词暂不可用", "纯音乐 · 暂无歌词" };
+
+        public void SetMessages(string idle, string loading, string error, string instrumental)
+        {
+            messages[0] = idle;
+            messages[1] = loading;
+            messages[2] = error;
+            messages[3] = instrumental;
+            if (total == 0) lines[2].text = messages[hint];
+        }
+
+        private void ShowHint(int index)
+        {
+            hint = index;
+            lines[2].text = messages[index];
+        }
 
         private void PlaceLines(float offset)
         {
@@ -61,7 +78,7 @@ namespace NewYearEve
             art.enabled = false;
             if (images != null) images.Dispose();
             images = null;
-            lines[2].text = song < 0 ? "选一首，大家一起听" : "正在读取歌词…";
+            ShowHint(song < 0 ? 0 : 1);
             if (song < 0) return;
             images = new VRCImageDownloader();
             images.DownloadImage(covers[song], null, (IUdonEventReceiver)this);
@@ -80,7 +97,7 @@ namespace NewYearEve
 
         public override void OnStringLoadError(IVRCStringDownload result)
         {
-            if (song >= 0 && result.Url.Get() == details[song].Get()) lines[2].text = "歌词暂不可用";
+            if (song >= 0 && result.Url.Get() == details[song].Get()) ShowHint(2);
         }
 
         public override void OnStringLoadSuccess(IVRCStringDownload result)
@@ -92,7 +109,7 @@ namespace NewYearEve
         public void Parse(string json)
         {
             ClearLyrics();
-            lines[2].text = "纯音乐 · 暂无歌词";
+            ShowHint(3);
             DataToken root, data, rich, list, lrc;
             if (!VRCJson.TryDeserializeFromJson(json, out root) || root.TokenType != TokenType.DataDictionary ||
                 !root.DataDictionary.TryGetValue("data", TokenType.DataDictionary, out data)) return;
