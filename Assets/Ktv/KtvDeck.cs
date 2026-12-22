@@ -26,6 +26,45 @@ namespace NewYearEve
         public VRCUrl prefix;
         public Text title, artist, byline, clock, state, page, pauseLabel, queueLabel;
         public Text[] rows;
+        // The world activates this optional panel only when it has an audio analyser.
+        public GameObject lightControls, playbackControls;
+        public Text lightTitle, rhythmLabel, softnessLabel, brightnessLabel;
+        public Slider brightnessSlider;
+        [HideInInspector] public bool rhythmEnabled = true, softLights = true;
+
+        public bool IsMusicPlaying()
+        {
+            return startedUi && count > 0 && ready && !paused && !awaitingOwner && player.IsPlaying;
+        }
+
+        public void ToggleLightingPanel()
+        {
+            bool opening = !lightControls.activeSelf;
+            playbackControls.SetActive(!opening);
+            lightControls.SetActive(opening);
+            RefreshLights();
+        }
+
+        public void ToggleRhythm()
+        {
+            rhythmEnabled = !rhythmEnabled;
+            RefreshLights();
+        }
+
+        public void ToggleSoftness()
+        {
+            softLights = !softLights;
+            RefreshLights();
+        }
+
+        public void RefreshLights()
+        {
+            if (!Utilities.IsValid(lightControls)) return;
+            lightTitle.text = T(lightControls.activeSelf ? "返回" : "灯光");
+            rhythmLabel.text = T(rhythmEnabled ? "律动 开" : "律动 关");
+            softnessLabel.text = T(softLights ? "柔和" : "动感");
+            brightnessLabel.text = T("亮度") + " " + Mathf.RoundToInt(brightnessSlider.value * 100) + "%";
+        }
         public Text brand, languageLabel, searchPlaceholder, searchHint, searchLabel, picksLabel, prevLabel, nextLabel, retryLabel;
         // Local UI only. Zero follows the client, 1..6 are manual choices.
         private int preference, locale;
@@ -69,6 +108,7 @@ namespace NewYearEve
             prevLabel.text = T("上一页");
             nextLabel.text = T("下一页");
             retryLabel.text = T("重试");
+            RefreshLights();
             searchHint.text = T("点击重置前缀，在末尾输入歌名、歌手、拼音或编号");
             searchPlaceholder.text = T("保留前缀，在末尾输入歌名、歌手或拼音");
             volumeLabel.text = T("音量") + " " + Mathf.RoundToInt(volumeSlider.value * 100) + "%";
@@ -93,6 +133,13 @@ namespace NewYearEve
             if (locale == 0) return key;
             switch (key)
             {
+                case "灯光": return Localized("燈光", "Lights", "照明", "Luces", "조명");
+                case "返回": return Localized("返回", "Back", "戻る", "Volver", "돌아가기");
+                case "律动 开": return Localized("律動 開", "Beat on", "連動 ON", "Ritmo sí", "연동 켜짐");
+                case "律动 关": return Localized("律動 關", "Beat off", "連動 OFF", "Ritmo no", "연동 꺼짐");
+                case "柔和": return Localized("柔和", "Soft", "ソフト", "Suave", "부드럽게");
+                case "动感": return Localized("動感", "Vivid", "ライブ", "Intenso", "생동감");
+                case "亮度": return Localized("亮度", "Level", "明るさ", "Brillo", "밝기");
                 case "岁暮音乐": return Localized("歲暮音樂", "Suimu Music", "歳暮音楽", "Suimu Music", "수이무 뮤직");
                 case "正在播放": return Localized("正在播放", "Now playing", "再生中", "En curso", "재생 중");
                 case "全库搜索": return Localized("全庫搜尋", "Search", "曲を探す", "Buscar", "곡 찾기");

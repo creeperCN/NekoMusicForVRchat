@@ -67,3 +67,9 @@ Unity 2022.3.22f1 / VRChat Worlds SDK 3.10.7 / UdonSharp。首版面向 Windows�
 CLI 1.0.14 的边缘打包器无法解析 node:child_process。tools/ktv/region 提供独立 Node.js 20 服务的构建和验证工具。Windows 下执行 tools/ktv/region/build.ps1 -OutputDirectory D:/VRCmap-Assets/Ktv/esa-node-test/packages，解压输出的 ZIP 后执行 npm run check 验证能否执行 CLI 子进程。此检查使用空临时目录，不需要登录。构建包不含登录数据，不要将它作为 ESA 静态资源上传。
 
 实际运行需要支持子进程的 Node.js 环境和该环境下单独完成的网易云授权。用 node node_modules/@music163/ncm-cli/dist/index.js configure 和 login 在目标运行环境执行官方授权。授权配置需在实例更替后仍可用。设置 NCM_SEARCH_TOKEN 后运行 npm start，默认监听 127.0.0.1:8789，可用 HOST、PORT 调整。仅向 ESA 提供受保护的 HTTPS 搜索接口。在未验证运行时、授权持久化与真实查询前保留预发布隔离，不绑定生产路由。
+
+## 可选房间灯带
+
+默认隐藏「灯光」入口。需要联动时，在常驻对象上添加 KaraokeLights，绑定点歌屏的 KtvDeck、房间 MeshRenderer 和初始关闭的 [AudioLink 3.1.2](https://github.com/llealloo/audiolink/releases/tag/3.1.2) 预制件。把 AudioLink 音源设为 deck.speaker，关闭自带的 AudioLinkInput。用本地房间逻辑在出门时将 deck.speaker.mute 设为 true，进门时恢复为 false。分析器只在房内播放并开启律动时工作，关闭前会短暂淡出。
+
+房间着色器声明默认值为 (0,0,0,0) 的 Vector 属性 _KtvLights，引入 Assets/Ktv/KtvStrip.cginc，在灯带像素且 _KtvLights.w > 0.5 时调用 KtvStrip(世界坐标, 原色)。亮度默认 65%，柔和模式默认开启。灯光设置仅对本机生效。

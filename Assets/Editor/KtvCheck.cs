@@ -46,10 +46,24 @@ public static class KtvCheck
             throw new Exception("Invalid KTV wiring");
         foreach (var t in go.GetComponentsInChildren<Transform>(true))
             if (t.gameObject.layer == 5) throw new Exception("KTV pointer blocked on " + t.name);
-        foreach (var bar in new[] { deck.seekSlider, deck.volumeSlider })
+        foreach (var bar in new[] { deck.seekSlider, deck.volumeSlider, deck.brightnessSlider })
             if (!bar || !bar.fillRect || !bar.handleRect || bar.onValueChanged.GetPersistentTarget(0) != backing ||
                 !bar.GetComponent<UnityEngine.UI.Image>().raycastTarget) throw new Exception("Broken slider");
         var events = new GameObject("Pointer").AddComponent<UnityEngine.EventSystems.EventSystem>();
+        if (deck.lightControls.activeSelf) throw new Exception("Lighting controls require a room binding");
+        deck.lightTitle.transform.parent.gameObject.SetActive(true);
+        deck.ToggleLightingPanel();
+        if (deck.playbackControls.activeSelf || !deck.lightControls.activeSelf) throw new Exception("Lighting panel failed");
+        TestDrag(deck.brightnessSlider,events,.4f);
+        deck.ToggleRhythm();
+        deck.ToggleSoftness();
+        if (deck.rhythmEnabled || deck.softLights || deck.brightnessLabel.text!="亮度 40%")
+            throw new Exception("Lighting controls failed");
+        deck.brightnessSlider.value=.65f;
+        deck.ToggleRhythm();
+        deck.ToggleSoftness();
+        deck.ToggleLightingPanel();
+        if (!deck.playbackControls.activeSelf || deck.lightControls.activeSelf) throw new Exception("Playback controls missing");
         deck.seekSlider.interactable = true;
         TestDrag(deck.seekSlider,events,.75f);
         TestDrag(deck.seekSlider,events,.1f);
@@ -106,6 +120,7 @@ public static class KtvCheck
         for (int i=0;i<codes.Length;i++)
         {
             deck.OnLanguageChanged(codes[i]);
+            if (i>=2 && deck.lightTitle.text=="灯光") throw new Exception("Lighting translation missing");
             if (deck.searchLabel.text != labels[i] || !deck.rows[0].text.Contains("淋一场雨") ||
                 input.GetUrl().Get() != deck.prefix.Get()) throw new Exception("Locale failed: "+codes[i]);
             if (i>=2) Capture(cam,"library-"+codes[i]);
@@ -153,6 +168,9 @@ public static class KtvCheck
         deck.seekSlider.value = .38f;
         deck.clock.text = "01:22  /  03:36";
         Capture(cam,"lyrics");
+        deck.ToggleLightingPanel();
+        Capture(cam,"lights");
+        deck.ToggleLightingPanel();
         float beforeSwitch = words.clip.sizeDelta.x;
         deck.OnLanguageChanged("es");
         if (words.clip.sizeDelta.x != beforeSwitch || words.lit.text != "我们一起等新年")
@@ -166,6 +184,12 @@ public static class KtvCheck
         words.Parse("{}");
         if (words.lit.text != "" || words.lines[1].text != "" || words.clip.sizeDelta.x != 0)
             throw new Exception("Stale lyric after song change");
+        // Release the 240k test URLs before Unity serializes the temporary scene on close.
+        deck.playUrls = new VRCUrl[0];
+        words.covers = new VRCUrl[0];
+        words.details = new VRCUrl[0];
+        UdonSharpEditorUtility.CopyProxyToUdon(deck);
+        UdonSharpEditorUtility.CopyProxyToUdon(words);
         Debug.Log("KTV checks passed");
     }
 
